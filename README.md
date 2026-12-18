@@ -19,7 +19,7 @@ du vent. Une trajectoire est calculée par scénario, c'est-à-dire par combinai
   n'atteint pas un seuil (600 m sol par défaut, 0 pour l'ignorer). Un décollage dont le seuil n'est jamais atteint
   est écarté.
 
-Le vol se termine à une heure réglable avant le coucher du soleil (2 h par défaut). Le calcul avance par pas de
+Le vol se termine au coucher du soleil par défaut, ou 1 à 4 h avant. Le calcul avance par pas de
 5 min ; le vent est interpolé dans l'espace et dans le temps le long de la trajectoire, donc il suit l'évolution
 horaire de la prévision à l'endroit où se trouve le pilote.
 
