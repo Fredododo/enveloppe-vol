@@ -651,7 +651,8 @@ function relire(){ try{ const o=JSON.parse(localStorage.getItem("enveloppe")||"n
 }catch(e){} }
 
 { const auj=new Date(), iso=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`;
-  $("date").value=iso(auj); $("date").min=iso(new Date(+auj-60*864e5)); $("date").max=iso(new Date(+auj+6*864e5)); }
+  $("date").value=iso(new Date(+auj+864e5));      // par defaut : le lendemain
+  $("date").min=iso(new Date(+auj-60*864e5)); $("date").max=iso(new Date(+auj+6*864e5)); }
 relire(); majClear(); majPoint();
 { const la=num("lat"), lo=num("lon"); if(la!=null&&lo!=null) map.setView([la,lo],8); }
 $("lat").addEventListener("change",majPoint); $("lon").addEventListener("change",majPoint);
