@@ -11,9 +11,13 @@ Le parapente dérive toute la journée dans le sens du vent : vitesse sol = vent
 du vent. Une trajectoire est calculée par scénario, c'est-à-dire par combinaison de :
 
 - modèle de prévision : Météo-France (AROME/ARPEGE), ICON, GFS, ECMWF ;
-- hauteur de vol : niveau de pression où le vent est pris (950 à 700 hPa, environ 500 à 3000 m) ;
+- hauteur de vol : liée à la couche limite prévue à l'endroit et à l'heure où se trouve le pilote (vent moyen du
+  sol au sommet, vent à la moitié ou aux deux tiers de sa hauteur), ou niveau de pression fixe (950 à 700 hPa,
+  environ 500 à 3000 m) ;
 - vitesse de vol ajoutée au vent : 0 à 20 km/h ;
-- heure de décollage : lever du soleil + 2 h à + 7 h.
+- heure de décollage : lever du soleil + 2 h à + 7 h, repoussée tant que la couche limite au-dessus du décollage
+  n'atteint pas un seuil (600 m sol par défaut, 0 pour l'ignorer). Un décollage dont le seuil n'est jamais atteint
+  est écarté.
 
 Le vol se termine à une heure réglable avant le coucher du soleil (2 h par défaut). Le calcul avance par pas de
 5 min ; le vent est interpolé dans l'espace et dans le temps le long de la trajectoire, donc il suit l'évolution
@@ -40,7 +44,17 @@ Limites : ni relief, ni plafond, ni espaces aériens, ni arrêt des thermiques.
 
 Prévisions [Open-Meteo](https://open-meteo.com/) (CC BY 4.0), lues par le navigateur sur une grille fixe de 0,4° de
 latitude et 0,6° de longitude (environ 45 km). Seuls les points de grille traversés par les trajectoires sont
-demandés. ECMWF ne fournit pas les niveaux 900 et 800 hPa : ils sont interpolés entre les niveaux voisins.
+demandés. Un niveau absent d'un modèle (ECMWF : 975, 950, 900 et 800 hPa) est interpolé entre les niveaux voisins.
+
+## Couche limite
+
+Variable `boundary_layer_height` d'Open-Meteo (hauteur au-dessus du sol), prévue seulement par GFS et par ECMWF IFS
+haute résolution. GFS et ECMWF prennent chacun la leur ; Météo-France et ICON prennent la moyenne des deux.
+L'altitude visée (relief du point de grille + fraction de la couche limite) est convertie en niveau de pression
+par l'atmosphère standard, puis le vent est interpolé entre les deux niveaux qui l'encadrent. Le « vent moyen »
+est la moyenne de cinq hauteurs réparties du sol au sommet.
+
+C'est la couche limite des modèles : elle approche le sommet des thermiques sans être le plafond utilisable.
 
 ## Lancer en local
 

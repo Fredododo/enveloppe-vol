@@ -115,6 +115,10 @@ td i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:
       <legend>Journée</legend>
       <div class="row">
         <label class="f">Jour <input id="date" type="date"></label>
+        <label class="f">Couche limite mini au décollage (m sol)
+          <input id="seuil" type="text" inputmode="numeric" value="600"></label>
+      </div>
+      <div class="row">
         <label class="f">Fin de vol
           <select id="fin">
             <option value="1">coucher − 1 h</option><option value="2" selected>coucher − 2 h</option>
@@ -134,9 +138,11 @@ td i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:
       <div class="hint">Avance moyenne dans la masse d'air, dans le sens du vent (transitions moins le temps passé en thermique).</div>
     </fieldset>
     <fieldset>
-      <legend>Hauteur de vol (vent pris à ce niveau)</legend>
+      <legend>Hauteur de vol (vent pris à cette hauteur)</legend>
       <div class="checks" id="cNiv"></div>
-      <div class="hint">Altitudes approximatives des niveaux de pression (atmosphère standard).</div>
+      <div class="hint">Couche limite : hauteur prévue heure par heure le long du trajet, comptée depuis le sol
+        (prévue par GFS et ECMWF ; moyenne des deux pour Météo-France et ICON). Niveaux fixes : altitudes
+        approximatives des niveaux de pression (atmosphère standard).</div>
     </fieldset>
     <fieldset>
       <legend>Modèles de prévision</legend>
@@ -152,6 +158,7 @@ td i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:
       <legend>Résultat</legend>
       <div class="kpis" id="kpis"></div>
       <div class="hint" id="secteur"></div>
+      <div class="hint" id="blhHint" style="white-space:pre-line"></div>
     </fieldset>
     <fieldset>
       <legend>Trajectoires</legend>
@@ -174,7 +181,8 @@ td i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:
 
   <div class="legal">Vent : prévisions <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a>
     (Météo-France AROME/ARPEGE, DWD ICON, NOAA GFS, ECMWF IFS ; CC BY 4.0), lues sur une grille d'environ 45 km et
-    interpolées dans l'espace et le temps le long de chaque trajectoire. Sites : FFVL (data.gouv.fr, Licence Ouverte).
+    interpolées dans l'espace et le temps le long de chaque trajectoire. La hauteur de couche limite est celle des
+    modèles : elle approche le sommet des thermiques sans être le plafond utilisable. Sites : FFVL (data.gouv.fr, Licence Ouverte).
     Modèle de dérive simplifié : ni relief, ni plafond, ni espaces aériens, ni arrêt des thermiques.
     <b>Outil d'aide à la préparation : ne remplace ni le briefing météo ni le briefing aéronautique.</b></div>
 </aside>
@@ -189,12 +197,18 @@ const R=6371008.8, D2R=Math.PI/180;
 /* ---------- Choix proposes ---------- */
 const DECO=[2,3,4,5,6,7], DECO_ON=[2,3,4,5];
 const VIT=[0,5,10,15,20], VIT_ON=[5,10,15];
-const NIV=[{p:950,z:500},{p:925,z:750},{p:900,z:1000},{p:850,z:1500},{p:800,z:2000},{p:700,z:3000}], NIV_ON=[925,900,850,800];
+// Hauteurs : liees a la couche limite (auto : vent moyen du sol au sommet, ou a la fraction f de sa hauteur) ou niveau fixe
+const NIV=[{id:"moy",auto:1,n:"Couche limite",d:"vent moyen"},{id:"1/2",auto:1,f:1/2,n:"½ couche limite"},{id:"2/3",auto:1,f:2/3,n:"⅔ couche limite"},
+           ...[[950,500],[925,750],[900,1000],[850,1500],[800,2000],[700,3000]].map(([p,z])=>({id:String(p),p,z}))];
+const NIV_ON=["moy","1/2","2/3"], NIVO=Object.fromEntries(NIV.map(n=>[n.id,n]));
+const TOUS=[1000,975,950,925,900,850,800,700];                    // niveaux lus pour les hauteurs liees a la couche limite
+const zStd=p=>44330.8*(1-Math.pow(p/1013.25,0.190263));           // altitude d'un niveau en atmosphere standard (m)
+const ZS=TOUS.map(p=>[p,zStd(p)]);
 const MOD=[{id:"meteofrance_seamless",n:"Météo-France",d:"AROME / ARPEGE"},{id:"icon_seamless",n:"ICON",d:"DWD"},
            {id:"gfs_seamless",n:"GFS",d:"NOAA"},{id:"ecmwf_ifs025",n:"ECMWF",d:"IFS 0,25°"}];
-const PALETTE=["#0b6fc2","#d9480f","#2b8a3e","#862e9c","#b08900","#0c8599"];
+const PALETTE=["#0b6fc2","#d9480f","#2b8a3e","#862e9c","#b08900","#0c8599","#c2255c","#5c7cfa","#495057"];
 const FACT={mod:{t:"Modèle",vals:()=>MOD.map(m=>m.id),lab:v=>MOD.find(m=>m.id===v).n},
-            niv:{t:"Hauteur",vals:()=>NIV.map(n=>n.p),lab:v=>`${NIV.find(n=>n.p===v).z} m · ${v} hPa`},
+            niv:{t:"Hauteur",vals:()=>NIV.map(n=>n.id),lab:v=>NIVO[v].auto?NIVO[v].n+(NIVO[v].d?", "+NIVO[v].d:""):`${NIVO[v].z} m · ${v} hPa`},
             vit:{t:"Vitesse",vals:()=>VIT,lab:v=>`+${v} km/h`},
             deco:{t:"Décollage",vals:()=>DECO,lab:v=>`lever + ${v} h`}};
 function checks(id,items,on,val,html){
@@ -202,7 +216,7 @@ function checks(id,items,on,val,html){
 }
 checks("cDeco",DECO,DECO_ON,x=>x,x=>`+${x} h <small data-deco="${x}"></small>`);
 checks("cVit",VIT,VIT_ON,x=>x,x=>`${x} km/h`);
-checks("cNiv",NIV,NIV_ON,x=>x.p,x=>`${x.z} m <small>${x.p} hPa</small>`);
+checks("cNiv",NIV,NIV_ON,x=>x.id,x=>x.auto?`${x.n}${x.d?` <small>${x.d}</small>`:""}`:`${x.z} m <small>${x.p} hPa</small>`);
 checks("cMod",MOD,MOD.map(m=>m.id),x=>x.id,x=>`${esc(x.n)} <small>${esc(x.d)}</small>`);
 const picked=id=>[...$(id).querySelectorAll("input:checked")].map(i=>i.value);
 
@@ -331,20 +345,30 @@ let appels=0;
 const cle=(date,m,p,i,j)=>`${date}|${m}|${p}|${i}|${j}`;
 const jour=(d,k)=>new Date(Date.parse(d+"T00:00:00Z")+k*864e5).toISOString().slice(0,10);
 
+async function openMeteo(lot, date, hourly, mods){
+  const url="https://api.open-meteo.com/v1/forecast?latitude="+lot.map(([i])=>(i*DLA).toFixed(2)).join(",")
+    +"&longitude="+lot.map(([,j])=>(j*DLO).toFixed(2)).join(",")+"&hourly="+hourly+"&models="+mods.join(",")
+    +`&wind_speed_unit=kmh&timezone=GMT&start_date=${jour(date,-1)}&end_date=${jour(date,1)}`;
+  const r=await fetch(url); appels++;
+  if(!r.ok){
+    let raison=""; try{ raison=(await r.json()).reason||""; }catch(e){}
+    throw new Error(r.status===429?"Open-Meteo : trop de requêtes, réessayer dans une minute."
+      :`Open-Meteo a refusé la requête (${r.status})${raison?" : "+raison:""}`);
+  }
+  const d=await r.json(); return Array.isArray(d)?d:[d];
+}
+// Couche limite : seuls GFS et ECMWF IFS (haute resolution) la prevoient. Hauteur en m au-dessus du sol.
+const BLH_MODS=["gfs_seamless","ecmwf_ifs"];
 async function chargerNoeuds(date, noeuds, mods, nivs){
   for(let k=0;k<noeuds.length;k+=40){
     const lot=noeuds.slice(k,k+40);
-    const hourly=nivs.flatMap(p=>[`wind_speed_${p}hPa`,`wind_direction_${p}hPa`]).join(",");
-    const url="https://api.open-meteo.com/v1/forecast?latitude="+lot.map(([i])=>(i*DLA).toFixed(2)).join(",")
-      +"&longitude="+lot.map(([,j])=>(j*DLO).toFixed(2)).join(",")+"&hourly="+hourly+"&models="+mods.join(",")
-      +`&wind_speed_unit=kmh&timezone=GMT&start_date=${jour(date,-1)}&end_date=${jour(date,1)}`;
-    const r=await fetch(url); appels++;
-    if(!r.ok){
-      let raison=""; try{ raison=(await r.json()).reason||""; }catch(e){}
-      throw new Error(r.status===429?"Open-Meteo : trop de requêtes, réessayer dans une minute."
-        :`Open-Meteo a refusé la requête (${r.status})${raison?" : "+raison:""}`);
-    }
-    let d=await r.json(); if(!Array.isArray(d)) d=[d];
+    const c=await openMeteo(lot,date,"boundary_layer_height",BLH_MODS);
+    lot.forEach(([i,j],n)=>{
+      const serie=m=>{ const a=c[n].hourly[`boundary_layer_height_${m}`];
+        return a&&a.some(x=>x!=null)?Float64Array.from(a.slice(0,HEURES),x=>x==null?NaN:x):null; };
+      vent.set(`${date}|blh|${i}|${j}`,{g:serie(BLH_MODS[0]),e:serie(BLH_MODS[1]),elev:c[n].elevation||0});
+    });
+    const d=await openMeteo(lot,date,nivs.flatMap(p=>[`wind_speed_${p}hPa`,`wind_direction_${p}hPa`]).join(","),mods);
     lot.forEach(([i,j],n)=>{
       const h=d[n].hourly;
       for(const m of mods){
@@ -360,13 +384,15 @@ async function chargerNoeuds(date, noeuds, mods, nivs){
           }
           vent.set(cle(date,m,p,i,j),val);
         }
-        // Niveau absent du modele (ECMWF : 900 et 800 hPa) : interpolation en ln(p) entre les niveaux voisins
+        // Niveau absent du modele (ECMWF : 900 et 800 hPa) : interpolation en ln(p) entre les niveaux voisins,
+        // ou copie du niveau le plus proche s'il n'y en a que d'un cote
         for(const p of nivs){
           if(vent.get(cle(date,m,p,i,j))) continue;
           const ok=nivs.filter(q=>vent.get(cle(date,m,q,i,j))&&!vent.get(cle(date,m,q,i,j)).interp);
-          const bas=Math.min(...ok.filter(q=>q>p)), haut=Math.max(...ok.filter(q=>q<p));
-          if(!Number.isFinite(bas)||!Number.isFinite(haut)) continue;
-          const a=vent.get(cle(date,m,bas,i,j)), b=vent.get(cle(date,m,haut,i,j)), f=Math.log(bas/p)/Math.log(bas/haut);
+          if(!ok.length) continue;
+          let bas=Math.min(...ok.filter(q=>q>p)), haut=Math.max(...ok.filter(q=>q<p));
+          if(!Number.isFinite(bas)) bas=haut; if(!Number.isFinite(haut)) haut=bas;
+          const a=vent.get(cle(date,m,bas,i,j)), b=vent.get(cle(date,m,haut,i,j)), f=bas===haut?0:Math.log(bas/p)/Math.log(bas/haut);
           const val={u:new Float64Array(HEURES),v:new Float64Array(HEURES),interp:true};
           for(let t=0;t<HEURES;t++){ val.u[t]=a.u[t]+(b.u[t]-a.u[t])*f; val.v[t]=a.v[t]+(b.v[t]-a.v[t])*f; }
           vent.set(cle(date,m,p,i,j),val); interpoles.add(`${MOD.find(x=>x.id===m).n} ${p} hPa`);
@@ -392,14 +418,63 @@ function ventA(date,m,p,la,lo,t,manque){
   return w>1e-6?[u/w,v/w]:null;
 }
 
+// Hauteur de couche limite (m sol) et altitude du terrain, interpolees comme le vent. Chaque modele prend sa propre
+// couche limite s'il en prevoit une (GFS, ECMWF), sinon la moyenne des deux. null : noeuds a charger ; h NaN : pas de donnee.
+function coucheA(date,m,la,lo,t,manque){
+  const fi=la/DLA, fj=lo/DLO, i=Math.floor(fi), j=Math.floor(fj), a=fi-i, b=fj-j;
+  const h=Math.min(HEURES-2,Math.max(0,Math.floor(t))), ft=Math.min(1,Math.max(0,t-h));
+  const at=s=>s?s[h]+(s[h+1]-s[h])*ft:NaN;
+  let s=0,el=0,w=0;
+  for(const [di,dj,k] of [[0,0,(1-a)*(1-b)],[0,1,(1-a)*b],[1,0,a*(1-b)],[1,1,a*b]]){
+    const x=vent.get(`${date}|blh|${i+di}|${j+dj}`);
+    if(x===undefined){ manque.set(`${i+di},${j+dj}`,[i+di,j+dj]); continue; }
+    const g=at(x.g), e=at(x.e);
+    let v=m==="gfs_seamless"?g:m==="ecmwf_ifs025"?e:(g+e)/2;
+    if(Number.isNaN(v)) v=Number.isNaN(g)?e:g;
+    if(Number.isNaN(v)) return {h:NaN,elev:0};
+    s+=k*v; el+=k*x.elev; w+=k;
+  }
+  return w>1e-6?{h:s/w,elev:el/w}:null;
+}
+// Vent a une altitude (m mer) : interpolation entre les deux niveaux de pression qui l'encadrent
+function ventZ(date,m,z,la,lo,t,manque){
+  let k=0; while(k<ZS.length-2&&z>ZS[k+1][1]) k++;
+  const f=Math.min(1,Math.max(0,(z-ZS[k][1])/(ZS[k+1][1]-ZS[k][1])));
+  const a=ventA(date,m,ZS[k][0],la,lo,t,manque), b=ventA(date,m,ZS[k+1][0],la,lo,t,manque);
+  return a&&b?[a[0]+(b[0]-a[0])*f, a[1]+(b[1]-a[1])*f]:null;
+}
+// Vent du scenario : niveau fixe, ou hauteur liee a la couche limite du lieu et de l'heure
+const TRANCHES=[.1,.3,.5,.7,.9];
+function ventSc(sc,P,la,lo,t,manque){
+  const n=NIVO[sc.niv];
+  if(!n.auto) return ventA(P.date,sc.mod,n.p,la,lo,t,manque);
+  const c=coucheA(P.date,sc.mod,la,lo,t,manque);
+  if(!c) return null;
+  if(Number.isNaN(c.h)) return [NaN,NaN];
+  const fs=n.f?[n.f]:TRANCHES; let u=0,v=0;
+  for(const f of fs){ const w=ventZ(P.date,sc.mod,c.elev+f*c.h,la,lo,t,manque); if(!w) return null; u+=w[0]; v+=w[1]; }
+  return [u/fs.length,v/fs.length];
+}
+
 /* ---------- Trajectoire d'un scenario ---------- */
 // Vitesse sol = vent local + vitesse de vol dans le sens du vent. Pas de 5 min, vent pris au milieu du pas.
 const PAS=5/60, KM_DEG=R*D2R/1000;
 function trajectoire(sc, P, manque){
-  let la=P.la, lo=P.lo, t=sc.t0, dernier=null; const pts=[[la,lo,t]];
+  let la=P.la, lo=P.lo, t=sc.t0, dernier=null;
+  // Decollage : pas avant que la couche limite atteigne le seuil au-dessus du decollage
+  if(P.seuil>0){
+    for(;;t+=PAS){
+      if(t>=sc.t1-0.25) return "bas";
+      const c=coucheA(P.date,sc.mod,la,lo,t,manque);
+      if(!c) return null;
+      if(Number.isNaN(c.h)) return "vide";
+      if(c.h>=P.seuil) break;
+    }
+  }
+  const pts=[[la,lo,t]];
   while(t<sc.t1-1e-9){
     const h=Math.min(PAS,sc.t1-t);
-    let w=ventA(P.date,sc.mod,sc.niv,la,lo,t+h/2,manque)||dernier;     // noeuds pas encore charges : dernier vent connu
+    let w=ventSc(sc,P,la,lo,t+h/2,manque)||dernier;                    // noeuds pas encore charges : dernier vent connu
     if(!w) return null;
     if(Number.isNaN(w[0])) return "vide";
     dernier=w;
@@ -462,10 +537,10 @@ function analyser(trajs, P){
 let resultat=null;
 function status(txt,err){ $("status").textContent=txt; $("status").classList.toggle("err",!!err); }
 async function calculer(){
-  const P={la:num("lat"),lo:num("lon"),date:$("date").value};
+  const P={la:num("lat"),lo:num("lon"),date:$("date").value,seuil:Math.max(0,num("seuil")||0)};
   if(P.la==null||P.lo==null||Math.abs(P.la)>89||Math.abs(P.lo)>180) return status("Coordonnées du décollage illisibles.",true);
   if(!P.date) return status("Choisir un jour.",true);
-  const mods=picked("cMod"), nivs=picked("cNiv").map(Number), vits=picked("cVit").map(Number), decos=picked("cDeco").map(Number);
+  const mods=picked("cMod"), nivs=picked("cNiv"), vits=picked("cVit").map(Number), decos=picked("cDeco").map(Number);
   if(!mods.length||!nivs.length||!vits.length||!decos.length) return status("Cocher au moins un modèle, une hauteur, une vitesse et une heure de décollage.",true);
   const [sr,ss]=sunTimes(P.date,P.la,P.lo), base=Date.parse(P.date+"T00:00:00Z")-864e5;
   const t1=(+ss-base)/36e5-(+$("fin").value);
@@ -474,16 +549,24 @@ async function calculer(){
     const t0=(+sr-base)/36e5+dec; if(t0<t1-0.25) scs.push({mod,niv,vit,deco:dec,t0,t1});
   }
   if(!scs.length) return status("Aucun décollage possible avant la fin de vol : journée trop courte pour ces heures.",true);
-  // niveaux demandes au serveur : ceux coches, plus ceux qui encadrent un niveau absent d'ECMWF
-  const nivReq=[...new Set([...nivs,...(mods.includes("ecmwf_ifs025")?[925,850,700]:[])])].sort((a,b)=>b-a);
+  // niveaux demandes au serveur : tous pour une hauteur liee a la couche limite ; sinon ceux coches, plus ceux
+  // qui encadrent un niveau absent d'ECMWF
+  const nivReq=nivs.some(n=>NIVO[n].auto)?TOUS
+    :[...new Set([...nivs.map(Number),...(mods.includes("ecmwf_ifs025")?[925,850,700]:[])])].sort((a,b)=>b-a);
   $("go").disabled=true; appels=0; interpoles.clear();
   try{
-    let trajs=[], vides={}, noeuds=0;
+    let trajs=[], vides={}, bas={}, doubles=0, noeuds=0;
     for(let passe=1;passe<=12;passe++){
-      const manque=new Map(); trajs=[]; vides={};
+      const manque=new Map(), vus=new Set(); trajs=[]; vides={}; bas={}; doubles=0;
       for(const sc of scs){
         const r=trajectoire(sc,P,manque);
-        if(r==="vide") vides[sc.mod]=(vides[sc.mod]||0)+1; else if(r) trajs.push({...sc,pts:r});
+        if(r==="vide") vides[sc.mod]=(vides[sc.mod]||0)+1;
+        else if(r==="bas") bas[sc.mod]=(bas[sc.mod]||0)+1;
+        else if(r){
+          // le seuil de couche limite peut donner la meme heure de decollage a deux scenarios : un seul est garde
+          const c=`${sc.mod}|${sc.niv}|${sc.vit}|${r[0][2].toFixed(3)}`;
+          if(vus.has(c)) doubles++; else { vus.add(c); trajs.push({...sc,t0:r[0][2],pts:r}); }
+        }
       }
       if(!manque.size) break;
       if(passe===12||noeuds+manque.size>600) throw new Error("Trajectoires trop étendues pour la grille de vent : réduire les scénarios.");
@@ -492,13 +575,26 @@ async function calculer(){
       // un noeud est « manquant » s'il lui manque une seule serie : on redemande tous les modeles et niveaux retenus
       await chargerNoeuds(P.date,[...manque.values()],mods,nivReq);
     }
-    if(!trajs.length) throw new Error("Aucun modèle n'a de prévision de vent pour ce jour (échéance trop lointaine ou jour trop ancien).");
+    if(!trajs.length) throw new Error(Object.keys(bas).length
+      ?`La couche limite n'atteint pas ${P.seuil} m au-dessus du décollage avant la fin de vol : aucun vol calculé.`
+      :"Aucun modèle n'a de prévision de vent pour ce jour (échéance trop lointaine ou jour trop ancien).");
+    // Couche limite au-dessus du decollage, par modele : heure ou le seuil est atteint, maximum de la journee
+    const hCL=[], vide=new Map(), tSr=(+sr-base)/36e5;
+    for(const m of mods){
+      let des=null, max=-1;
+      for(let t=tSr;t<=t1;t+=PAS){ const c=coucheA(P.date,m,P.la,P.lo,t,vide); if(!c||Number.isNaN(c.h)) continue;
+        if(des==null&&c.h>=P.seuil) des=t; if(c.h>max) max=c.h; }
+      if(max>=0) hCL.push(`${MOD.find(x=>x.id===m).n} : ${des==null?`reste sous ${P.seuil} m`:P.seuil>0?`${P.seuil} m dès ${hm(new Date(base+des*36e5))}`:"sans seuil"}, maxi ${Math.round(max/10)*10} m`);
+    }
+    $("blhHint").textContent=hCL.length?"Couche limite au-dessus du décollage (m sol), du lever à la fin de vol :\n"+hCL.join("\n"):"";
     resultat={P,trajs,A:analyser(trajs,P),vides,scs:scs.length,sr,base};
     dessiner(true);
     const notes=[`${trajs.length} scénarios calculés`+(appels?`, ${noeuds} points de grille de vent lus`:" (vent déjà en mémoire)")+"."];
+    for(const [m,n] of Object.entries(bas)) notes.push(`${MOD.find(x=>x.id===m).n} : couche limite sous ${P.seuil} m, ${n} décollages écartés.`);
+    if(doubles) notes.push(`${doubles} scénarios confondus avec un autre (même heure de décollage une fois le seuil appliqué).`);
     for(const [m,n] of Object.entries(vides)) notes.push(`${MOD.find(x=>x.id===m).n} : pas de prévision pour ce jour, ${n} scénarios écartés.`);
     if(interpoles.size) notes.push(`Niveaux interpolés entre niveaux voisins : ${[...interpoles].join(", ")}.`);
-    status(notes.join("\n"), Object.keys(vides).length>0);
+    status(notes.join("\n"), Object.keys(vides).length+Object.keys(bas).length>0);
   }catch(e){ status(e.message||String(e),true); }
   finally{ $("go").disabled=false; }
 }
@@ -521,7 +617,7 @@ function dessiner(cadrer){
   if(A.env.length>2) env=L.polygon(A.env,{color:"#0b4f8a",weight:1.5,fillOpacity:.13,interactive:false}).addTo(gFond);
   if(A.coeur.length>2) L.polygon(A.coeur,{color:"#0b4f8a",weight:1,fillOpacity:.28,interactive:false}).addTo(gFond);
   const h=t=>hm(new Date(base+t*36e5));
-  const info=T=>`<b>${T.dist.toFixed(0)} km</b> · cap ${T.cap.toFixed(0)}°<br>${esc(FACT.mod.lab(T.mod))} · ${FACT.niv.lab(T.niv)} · +${T.vit} km/h<br>décollage ${h(T.t0)} → posé ${h(T.fin[2])}`;
+  const info=T=>`<b>${T.dist.toFixed(0)} km</b> · cap ${T.cap.toFixed(0)}°<br>${esc(FACT.mod.lab(T.mod))} · ${esc(FACT.niv.lab(T.niv))} · +${T.vit} km/h<br>décollage ${h(T.t0)} → posé ${h(T.fin[2])}`;
   for(const T of trajs){
     const c=de(T[k]);
     if(voir==="tout") L.polyline(T.pts.filter((_,i)=>i%3===0||i===T.pts.length-1).map(p=>[p[0],p[1]]),{color:c,weight:1.2,opacity:.55}).bindTooltip(info(T),{sticky:true}).addTo(gTraj);
@@ -546,7 +642,7 @@ function dessiner(cadrer){
 }
 
 /* ---------- Parametres memorises ---------- */
-const CHAMPS=["site","lat","lon","fin","couleur","voir"], CASES=["cDeco","cVit","cNiv","cMod"];
+const CHAMPS=["site","lat","lon","fin","seuil","couleur","voir"], CASES=["cDeco","cVit","cNiv","cMod"];
 function sauver(){ try{ localStorage.setItem("enveloppe",JSON.stringify({...Object.fromEntries(CHAMPS.map(k=>[k,$(k).value])),
   ...Object.fromEntries(CASES.map(k=>[k,picked(k)]))})); }catch(e){} }
 function relire(){ try{ const o=JSON.parse(localStorage.getItem("enveloppe")||"null"); if(!o) return;
