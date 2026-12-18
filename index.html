@@ -1,0 +1,569 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Enveloppe de vol - dérive en plaine</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans+Condensed:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<style>
+/* Mise en page et palette reprises de la carte Secteur VFR :
+   panneau de preparation a gauche (en haut sur telephone), carte plein cadre a droite. */
+:root{
+  --paper:#f4f5f2; --panel:#ffffff; --ink:#14233a; --muted:#5b6778; --line:#d9dde3;
+  --navy:#0b4f8a; --magenta:#b0186a; --warn:#a85a00; --focus:#0b4f8a;
+  --f-ui:"IBM Plex Sans Condensed","Arial Narrow",Arial,sans-serif;
+  --f-data:"IBM Plex Mono",Consolas,"Courier New",monospace;
+  color-scheme:light;
+}
+@media (prefers-color-scheme:dark){:root{
+  --paper:#0f1520; --panel:#161e2b; --ink:#e3e8ef; --muted:#9aa6b6; --line:#2a3546;
+  --navy:#6fb0ee; --magenta:#ee5aa8; --warn:#f0a83a; --focus:#6fb0ee; color-scheme:dark}}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{height:100%;margin:0}
+body{background:var(--paper);color:var(--ink);font:14px/1.4 var(--f-ui);display:flex;overflow:hidden}
+#panel{width:360px;flex:0 0 360px;height:100%;overflow-y:auto;background:var(--panel);border-right:1px solid var(--line);
+  padding-block:0 24px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:16px;display:flex;flex-direction:column;gap:14px}
+#map{flex:1 1 auto;height:100%;min-width:0}
+h1{font-size:20px;font-weight:700;margin:0;padding-top:14px;letter-spacing:.01em;text-wrap:balance}
+h1 small{display:block;font-size:12px;font-weight:500;color:var(--muted);letter-spacing:.06em;text-transform:uppercase}
+.aide{font-size:13px;font-weight:600;color:var(--focus);text-decoration:none}
+.aide:hover{text-decoration:underline}
+fieldset{border:0;border-top:1px solid var(--line);margin:0;padding:10px 0 0;display:grid;gap:8px;min-width:0}
+legend{font-size:11px;font-weight:600;letter-spacing:.09em;text-transform:uppercase;color:var(--muted);padding:0 6px 0 0}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+label.f{display:grid;gap:3px;font-size:12px;color:var(--muted);min-width:0}
+input,select,button{font:inherit;color:var(--ink)}
+input[type=text],input[type=date],select{
+  width:100%;min-width:0;background:var(--paper);border:1px solid var(--line);border-radius:4px;padding:6px 7px;font-family:var(--f-data);font-size:13px}
+input:focus-visible,select:focus-visible,button:focus-visible{outline:2px solid var(--focus);outline-offset:1px}
+.btn{border:1px solid var(--line);background:var(--paper);border-radius:4px;padding:6px 10px;cursor:pointer;font-weight:500}
+.btn:hover{border-color:var(--navy)}
+.btn.on{background:var(--navy);border-color:var(--navy);color:var(--panel)}
+.btn.primary{background:var(--magenta);border-color:var(--magenta);color:#fff;font-weight:600;padding:9px 12px}
+.btn.primary:hover{filter:brightness(1.08)}
+.btn:disabled{opacity:.6;cursor:progress}
+.sitebox{position:relative;display:block}
+.sitebox input{padding-right:30px}
+.siteclear{position:absolute;right:2px;top:50%;transform:translateY(-50%);width:26px;height:26px;border:0;background:none;color:var(--muted);cursor:pointer;font-size:14px;line-height:1;border-radius:4px}
+.siteclear:hover{color:var(--ink);background:var(--line)}
+.sitelist{border:1px solid var(--line);border-radius:4px;background:var(--paper);max-height:270px;overflow-y:auto;display:grid}
+.sitelist button{display:grid;gap:1px;text-align:left;background:none;border:0;border-bottom:1px solid var(--line);padding:5px 8px;cursor:pointer;font-size:13px;min-width:0}
+.sitelist button:hover,.sitelist button[aria-selected="true"]{background:var(--line)}
+.sitelist small{color:var(--muted);font-size:11px;overflow-wrap:anywhere}
+.sitelist .warn{color:var(--warn);font-weight:600}
+.sitelist .vide{padding:6px 8px;font-size:12px;color:var(--muted)}
+.hint{font-size:12px;color:var(--muted)}
+.checks{display:flex;flex-wrap:wrap;gap:6px}
+.checks label{display:inline-flex;align-items:center;gap:5px;border:1px solid var(--line);border-radius:4px;padding:4px 8px;cursor:pointer;font-size:13px;background:var(--paper)}
+.checks label:has(input:checked){border-color:var(--navy);box-shadow:inset 0 0 0 1px var(--navy)}
+.checks input{margin:0}
+.checks small{color:var(--muted);font-family:var(--f-data);font-size:11px}
+#status{font:12px/1.4 var(--f-data);color:var(--muted);border:1px solid var(--line);border-radius:4px;padding:6px 8px;white-space:pre-line}
+#status.err{color:var(--warn);border-color:var(--warn)}
+.kpis{display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px}
+.kpi{border:1px solid var(--line);border-radius:4px;padding:6px 8px;background:var(--paper)}
+.kpi b{display:block;font:500 17px var(--f-data)}
+.kpi span{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.06em}
+table{border-collapse:collapse;width:100%;font-size:12.5px}
+th,td{padding:3px 6px;border-bottom:1px solid var(--line);text-align:right;font-family:var(--f-data)}
+th{font:600 11px var(--f-ui);color:var(--muted);text-transform:uppercase;letter-spacing:.06em}
+td:first-child,th:first-child{text-align:left;font-family:var(--f-ui)}
+td i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:6px;vertical-align:-1px}
+.legal{font-size:11px;color:var(--muted)}
+.leaflet-container{background:var(--paper);font:13px var(--f-ui)}
+.leaflet-popup-content-wrapper,.leaflet-popup-tip,.leaflet-tooltip{background:var(--panel);color:var(--ink)}
+.leaflet-tooltip{border-color:var(--line);font:12px var(--f-data)}
+.ringlab{font:500 11px var(--f-data);color:var(--muted);text-shadow:0 0 3px var(--paper),0 0 3px var(--paper);white-space:nowrap}
+.maplegend{background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:4px;padding:6px 9px;font-size:12px;display:grid;gap:3px;box-shadow:0 1px 4px rgba(0,0,0,.25)}
+.maplegend i{display:inline-block;width:18px;height:0;border-top:3px solid;margin-right:6px;vertical-align:middle}
+.maplegend i.fill{height:10px;border:1px solid;opacity:.8}
+@media (max-width:760px){
+  body{flex-direction:column}
+  #panel{width:100%;flex:0 0 46%;border-right:0;border-bottom:1px solid var(--line);padding-right:max(16px,env(safe-area-inset-right,0px))}
+}
+</style>
+</head>
+<body>
+<aside id="panel">
+  <h1><small>Parapente · distance en plaine</small>Enveloppe de vol</h1>
+  <a class="aide" href="https://fredododo.github.io/secteur-vfr/" target="_blank" rel="noopener">Zones actives sur le trajet : Secteur VFR ↗</a>
+
+  <form id="form" autocomplete="off" style="display:grid;gap:14px">
+    <fieldset>
+      <legend>Décollage</legend>
+      <label class="f">Site (nom, commune ou code postal)
+        <span class="sitebox">
+          <input id="site" type="text" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="siteList"
+            placeholder="ex. Comté, Jeufosse, 27…" autocomplete="off" spellcheck="false">
+          <button type="button" id="siteClear" class="siteclear" aria-label="Effacer le site" title="Effacer" hidden>✕</button>
+        </span>
+      </label>
+      <div id="siteList" class="sitelist" role="listbox" aria-label="Sites" hidden></div>
+      <div class="hint" id="siteHint"></div>
+      <div class="row">
+        <label class="f">Latitude <input id="lat" type="text" value="49.0361" inputmode="decimal"></label>
+        <label class="f">Longitude <input id="lon" type="text" value="1.5394" inputmode="decimal"></label>
+      </div>
+      <button type="button" class="btn" id="pick">Placer le décollage sur la carte</button>
+    </fieldset>
+
+    <fieldset>
+      <legend>Journée</legend>
+      <div class="row">
+        <label class="f">Jour <input id="date" type="date"></label>
+        <label class="f">Fin de vol
+          <select id="fin">
+            <option value="1">coucher − 1 h</option><option value="2" selected>coucher − 2 h</option>
+            <option value="3">coucher − 3 h</option><option value="4">coucher − 4 h</option>
+          </select></label>
+      </div>
+      <div class="hint" id="sunHint"></div>
+    </fieldset>
+
+    <fieldset>
+      <legend>Heure de décollage (après le lever du soleil)</legend>
+      <div class="checks" id="cDeco"></div>
+    </fieldset>
+    <fieldset>
+      <legend>Vitesse de vol ajoutée au vent</legend>
+      <div class="checks" id="cVit"></div>
+      <div class="hint">Avance moyenne dans la masse d'air, dans le sens du vent (transitions moins le temps passé en thermique).</div>
+    </fieldset>
+    <fieldset>
+      <legend>Hauteur de vol (vent pris à ce niveau)</legend>
+      <div class="checks" id="cNiv"></div>
+      <div class="hint">Altitudes approximatives des niveaux de pression (atmosphère standard).</div>
+    </fieldset>
+    <fieldset>
+      <legend>Modèles de prévision</legend>
+      <div class="checks" id="cMod"></div>
+    </fieldset>
+
+    <button type="submit" class="btn primary" id="go">Calculer l'enveloppe</button>
+    <div id="status" role="status">Choisir un site et un jour, puis calculer.</div>
+  </form>
+
+  <section id="res" hidden style="display:grid;gap:14px">
+    <fieldset>
+      <legend>Résultat</legend>
+      <div class="kpis" id="kpis"></div>
+      <div class="hint" id="secteur"></div>
+    </fieldset>
+    <fieldset>
+      <legend>Trajectoires</legend>
+      <div class="row">
+        <label class="f">Couleur selon
+          <select id="couleur">
+            <option value="mod">le modèle</option><option value="niv">la hauteur</option>
+            <option value="vit">la vitesse de vol</option><option value="deco">l'heure de décollage</option>
+          </select></label>
+        <label class="f">Affichage
+          <select id="voir">
+            <option value="tout">trajectoires et posés</option><option value="pose">posés seulement</option>
+            <option value="rien">enveloppe seule</option>
+          </select></label>
+      </div>
+      <table id="tab"></table>
+      <div class="hint">Distances en ligne droite depuis le décollage, à la fin de vol. Heures à l'horloge de cet appareil.</div>
+    </fieldset>
+  </section>
+
+  <div class="legal">Vent : prévisions <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a>
+    (Météo-France AROME/ARPEGE, DWD ICON, NOAA GFS, ECMWF IFS ; CC BY 4.0), lues sur une grille d'environ 45 km et
+    interpolées dans l'espace et le temps le long de chaque trajectoire. Sites : FFVL (data.gouv.fr, Licence Ouverte).
+    Modèle de dérive simplifié : ni relief, ni plafond, ni espaces aériens, ni arrêt des thermiques.
+    <b>Outil d'aide à la préparation : ne remplace ni le briefing météo ni le briefing aéronautique.</b></div>
+</aside>
+<div id="map"></div>
+
+<script>
+"use strict";
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const R=6371008.8, D2R=Math.PI/180;
+
+/* ---------- Choix proposes ---------- */
+const DECO=[2,3,4,5,6,7], DECO_ON=[2,3,4,5];
+const VIT=[0,5,10,15,20], VIT_ON=[5,10,15];
+const NIV=[{p:950,z:500},{p:925,z:750},{p:900,z:1000},{p:850,z:1500},{p:800,z:2000},{p:700,z:3000}], NIV_ON=[925,900,850,800];
+const MOD=[{id:"meteofrance_seamless",n:"Météo-France",d:"AROME / ARPEGE"},{id:"icon_seamless",n:"ICON",d:"DWD"},
+           {id:"gfs_seamless",n:"GFS",d:"NOAA"},{id:"ecmwf_ifs025",n:"ECMWF",d:"IFS 0,25°"}];
+const PALETTE=["#0b6fc2","#d9480f","#2b8a3e","#862e9c","#b08900","#0c8599"];
+const FACT={mod:{t:"Modèle",vals:()=>MOD.map(m=>m.id),lab:v=>MOD.find(m=>m.id===v).n},
+            niv:{t:"Hauteur",vals:()=>NIV.map(n=>n.p),lab:v=>`${NIV.find(n=>n.p===v).z} m · ${v} hPa`},
+            vit:{t:"Vitesse",vals:()=>VIT,lab:v=>`+${v} km/h`},
+            deco:{t:"Décollage",vals:()=>DECO,lab:v=>`lever + ${v} h`}};
+function checks(id,items,on,val,html){
+  $(id).innerHTML=items.map(x=>`<label><input type="checkbox" value="${val(x)}"${on.includes(val(x))?" checked":""}>${html(x)}</label>`).join("");
+}
+checks("cDeco",DECO,DECO_ON,x=>x,x=>`+${x} h <small data-deco="${x}"></small>`);
+checks("cVit",VIT,VIT_ON,x=>x,x=>`${x} km/h`);
+checks("cNiv",NIV,NIV_ON,x=>x.p,x=>`${x.z} m <small>${x.p} hPa</small>`);
+checks("cMod",MOD,MOD.map(m=>m.id),x=>x.id,x=>`${esc(x.n)} <small>${esc(x.d)}</small>`);
+const picked=id=>[...$(id).querySelectorAll("input:checked")].map(i=>i.value);
+
+/* ---------- Geodesie spherique et soleil (repris de Secteur VFR) ---------- */
+function dest(lat, lon, brg, d){
+  const p1=lat*D2R, l1=lon*D2R, b=brg*D2R, a=d/R;
+  const p2=Math.asin(Math.sin(p1)*Math.cos(a)+Math.cos(p1)*Math.sin(a)*Math.cos(b));
+  const l2=l1+Math.atan2(Math.sin(b)*Math.sin(a)*Math.cos(p1),Math.cos(a)-Math.sin(p1)*Math.sin(p2));
+  return [p2/D2R, ((l2/D2R+540)%360)-180];
+}
+function projector(lat0, lon0){      // azimutale equidistante centree sur le decollage : [x est, y nord] en metres
+  const p0=lat0*D2R, s0=Math.sin(p0), c0=Math.cos(p0);
+  return (lat, lon) => {
+    const p=lat*D2R, dl=(lon-lon0)*D2R, sp=Math.sin(p), cp=Math.cos(p), cd=Math.cos(dl);
+    const cosc=Math.max(-1,Math.min(1,s0*sp+c0*cp*cd)), c=Math.acos(cosc), k=c<1e-12?1:c/Math.sin(c);
+    return [R*k*cp*Math.sin(dl), R*k*(c0*sp-s0*cp*cd)];
+  };
+}
+function sunTimes(dateStr, lat, lon){          // NOAA simplifie, ~1-2 min
+  const d=new Date(dateStr+"T00:00:00Z"), n=Math.floor((d-Date.UTC(d.getUTCFullYear(),0,0))/864e5);
+  const g=2*Math.PI/365*(n-1);
+  const eqt=229.18*(0.000075+0.001868*Math.cos(g)-0.032077*Math.sin(g)-0.014615*Math.cos(2*g)-0.040849*Math.sin(2*g));
+  const dec=0.006918-0.399912*Math.cos(g)+0.070257*Math.sin(g)-0.006758*Math.cos(2*g)+0.000907*Math.sin(2*g)-0.002697*Math.cos(3*g)+0.00148*Math.sin(3*g);
+  const la=lat*D2R; let ch=Math.cos(90.833*D2R)/(Math.cos(la)*Math.cos(dec))-Math.tan(la)*Math.tan(dec);
+  ch=Math.max(-1,Math.min(1,ch)); const ha=Math.acos(ch)/D2R;
+  return [new Date(+d+(720-4*(lon+ha)-eqt)*6e4), new Date(+d+(720-4*(lon-ha)-eqt)*6e4)];
+}
+const hm=d=>d.toLocaleTimeString("fr-FR",{hour:"2-digit",minute:"2-digit"});
+const num=id=>{ const v=parseFloat($(id).value.replace(",",".")); return Number.isFinite(v)?v:null; };
+
+/* ---------- Carte ---------- */
+const map=L.map("map",{zoomControl:true}).setView([46.6,2.4],6);
+{ const ESRI="https://server.arcgisonline.com/ArcGIS/rest/services/", EA="Tiles &copy; Esri — Esri, HERE, Garmin, USGS, OpenStreetMap contributors";
+  const bases={
+    "Plan (Esri)":L.tileLayer(ESRI+"World_Street_Map/MapServer/tile/{z}/{y}/{x}",{maxZoom:19,attribution:EA}),
+    "Plan IGN (France)":L.tileLayer("https://data.geopf.fr/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=GEOGRAPHICALGRIDSYSTEMS.PLANIGNV2&STYLE=normal&TILEMATRIXSET=PM&FORMAT=image/png&TILEMATRIX={z}&TILEROW={y}&TILECOL={x}",{maxZoom:19,attribution:'&copy; <a href="https://www.ign.fr">IGN</a> - Géoplateforme'}),
+    "Topographique (Esri)":L.tileLayer(ESRI+"World_Topo_Map/MapServer/tile/{z}/{y}/{x}",{maxZoom:19,attribution:EA}),
+    "Relief (OpenTopoMap)":L.tileLayer("https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png",{maxZoom:17,attribution:'&copy; OpenStreetMap, SRTM | &copy; OpenTopoMap'}),
+  };
+  let fond="Plan (Esri)"; try{ fond=localStorage.getItem("enveloppe.fond")||fond; }catch(e){}
+  (bases[fond]||bases["Plan (Esri)"]).addTo(map);
+  L.control.layers(bases,null,{position:"topright"}).addTo(map);
+  map.on("baselayerchange",e=>{ try{ localStorage.setItem("enveloppe.fond",e.name); }catch(_){} });
+}
+const gFond=L.layerGroup().addTo(map), gTraj=L.layerGroup().addTo(map), gPose=L.layerGroup().addTo(map), gTop=L.layerGroup().addTo(map);
+const deco=L.marker([49.0361,1.5394],{draggable:true,title:"Décollage"}).addTo(map);
+deco.on("dragend",()=>{ const p=deco.getLatLng(); setPoint(p.lat,p.lng,true); });
+let picking=false;
+$("pick").onclick=()=>{ picking=!picking; $("pick").classList.toggle("on",picking); map.getContainer().style.cursor=picking?"crosshair":""; };
+map.on("click",e=>{ if(!picking) return; $("pick").click(); setPoint(e.latlng.lat,e.latlng.lng,true); });
+function setPoint(la,lo,libre){
+  $("lat").value=(+la).toFixed(5); $("lon").value=(+lo).toFixed(5);
+  if(libre){ $("site").value=""; majClear(); }
+  majPoint();
+}
+function majPoint(){
+  const la=num("lat"), lo=num("lon"); if(la==null||lo==null) return;
+  deco.setLatLng([la,lo]); majSoleil(); sauver();
+}
+function majSoleil(){
+  const la=num("lat"), lo=num("lon"), d=$("date").value; if(la==null||lo==null||!d) return;
+  const [sr,ss]=sunTimes(d,la,lo);
+  $("sunHint").textContent=`Lever ${hm(sr)} · coucher ${hm(ss)} (heure de cet appareil) · fin de vol ${hm(new Date(+ss-$("fin").value*36e5))}`;
+  document.querySelectorAll("[data-deco]").forEach(e=>e.textContent=hm(new Date(+sr+e.dataset.deco*36e5)));
+}
+const legende=L.control({position:"bottomright"});
+legende.onAdd=()=>{ const d=L.DomUtil.create("div","maplegend");
+  d.innerHTML=`<span><i style="border-color:var(--magenta)"></i>Trajectoire médiane</span>
+    <span><i class="fill" style="border-color:#0b4f8a;background:#0b4f8a66"></i>Moitié des scénarios la plus proche de la médiane</span>
+    <span><i class="fill" style="border-color:#0b4f8a;background:#0b4f8a22"></i>Enveloppe de tous les scénarios</span>`; return d; };
+
+/* ---------- Sites FFVL (meme recherche que la carte Secteur VFR) ---------- */
+let SITES=null, siteRes=[], siteSel=-1;
+const norm=s=>String(s||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/[-'’_.,()]/g," ");
+function sitesHint(){ $("siteHint").textContent=SITES?`${SITES.length} sites de décollage et de treuil de la FFVL.`
+  :"Liste FFVL indisponible : saisir les coordonnées ou placer le décollage sur la carte."; }
+function searchSites(q){
+  const w=norm(q).split(/\s+/).filter(Boolean);
+  if(!w.length||!SITES) return [];
+  const q0=w.join(" ");
+  return SITES.filter(s=>{ s._k??=norm(`${s.n} ${s.v||""} ${s.cp||""}`); return w.every(x=>s._k.includes(x)); })
+    .sort((a,b)=>(norm(b.n).startsWith(q0)?1:0)-(norm(a.n).startsWith(q0)?1:0)||a.n.localeCompare(b.n));
+}
+function siteDesc(s){
+  return [esc(s.v), s.z!=null?`${s.z} m`:"", s.o?`orient. ${esc(s.o)}`:"", s.t==="T"?"treuil":"",
+    s.s==="I"?`<span class="warn">interdit</span>`:s.s==="A"?`<span class="warn">autorisation requise</span>`:""].filter(Boolean).join(" · ");
+}
+function showSites(open){
+  const B=$("siteList"); B.hidden=!open; $("site").setAttribute("aria-expanded",open);
+  if(!open) return;
+  const MAX=40, r=siteRes.slice(0,MAX);
+  B.innerHTML=r.length?r.map((s,i)=>`<button type="button" role="option" data-i="${i}" aria-selected="${i===siteSel}"><span>${esc(s.n)}</span><small>${siteDesc(s)}</small></button>`).join("")
+    +(siteRes.length>MAX?`<div class="vide">${siteRes.length-MAX} autres sites : précisez la recherche</div>`:"")
+    :`<div class="vide">Aucun site trouvé</div>`;
+  B.querySelector('[aria-selected="true"]')?.scrollIntoView({block:"nearest"});
+}
+function chooseSite(s){
+  $("site").value=s.n; majClear(); showSites(false); setPoint(s.la,s.lo,false);
+  map.setView([s.la,s.lo],Math.max(map.getZoom(),8));
+}
+const majClear=()=>{ $("siteClear").hidden=!$("site").value; };
+$("site").addEventListener("input",()=>{ majClear(); siteRes=searchSites($("site").value); siteSel=siteRes.length?0:-1; showSites(!!$("site").value.trim()); });
+$("site").addEventListener("focus",()=>setTimeout(()=>$("site").select(),0));
+$("siteClear").addEventListener("click",()=>{ $("site").value=""; majClear(); showSites(false); $("site").focus(); });
+$("site").addEventListener("blur",()=>showSites(false));
+$("site").addEventListener("keydown",e=>{
+  if($("siteList").hidden) return;
+  const n=Math.min(siteRes.length,40);
+  if(e.key==="ArrowDown"&&n){ e.preventDefault(); siteSel=(siteSel+1)%n; showSites(true); }
+  else if(e.key==="ArrowUp"&&n){ e.preventDefault(); siteSel=(siteSel-1+n)%n; showSites(true); }
+  else if(e.key==="Enter"){ e.preventDefault(); if(siteRes[Math.max(siteSel,0)]) chooseSite(siteRes[Math.max(siteSel,0)]); }
+  else if(e.key==="Escape"){ showSites(false); }
+});
+$("siteList").addEventListener("mousedown",e=>e.preventDefault());
+$("siteList").addEventListener("click",e=>{ const b=e.target.closest("[data-i]"); if(b) chooseSite(siteRes[+b.dataset.i]); });
+// sites.json : fichier du depot, a cote de la page
+fetch("sites.json").then(r=>r.ok?r.json():null).then(d=>{ SITES=d; }).catch(()=>{}).finally(sitesHint);
+
+/* ---------- Vent : Open-Meteo, lu aux noeuds d'une grille fixe, a la demande ---------- */
+// Noeuds tous les 0,4° de latitude et 0,6° de longitude (~45 km en France). Les trajectoires demandent les noeuds
+// qui les entourent ; ceux qui manquent sont telecharges puis le calcul est refait, jusqu'a ce que rien ne manque.
+// Serie horaire de 72 h : veille, jour, lendemain (UTC), pour couvrir la journee locale partout.
+const DLA=0.4, DLO=0.6, HEURES=72;
+const vent=new Map();          // "date|modele|niveau|i|j" -> {u,v} Float64Array(72) en km/h (vers l'est, vers le nord) ou null
+let appels=0;
+const cle=(date,m,p,i,j)=>`${date}|${m}|${p}|${i}|${j}`;
+const jour=(d,k)=>new Date(Date.parse(d+"T00:00:00Z")+k*864e5).toISOString().slice(0,10);
+
+async function chargerNoeuds(date, noeuds, mods, nivs){
+  for(let k=0;k<noeuds.length;k+=40){
+    const lot=noeuds.slice(k,k+40);
+    const hourly=nivs.flatMap(p=>[`wind_speed_${p}hPa`,`wind_direction_${p}hPa`]).join(",");
+    const url="https://api.open-meteo.com/v1/forecast?latitude="+lot.map(([i])=>(i*DLA).toFixed(2)).join(",")
+      +"&longitude="+lot.map(([,j])=>(j*DLO).toFixed(2)).join(",")+"&hourly="+hourly+"&models="+mods.join(",")
+      +`&wind_speed_unit=kmh&timezone=GMT&start_date=${jour(date,-1)}&end_date=${jour(date,1)}`;
+    const r=await fetch(url); appels++;
+    if(!r.ok){
+      let raison=""; try{ raison=(await r.json()).reason||""; }catch(e){}
+      throw new Error(r.status===429?"Open-Meteo : trop de requêtes, réessayer dans une minute."
+        :`Open-Meteo a refusé la requête (${r.status})${raison?" : "+raison:""}`);
+    }
+    let d=await r.json(); if(!Array.isArray(d)) d=[d];
+    lot.forEach(([i,j],n)=>{
+      const h=d[n].hourly;
+      for(const m of mods){
+        for(const p of nivs){
+          const s=h[`wind_speed_${p}hPa_${m}`]??h[`wind_speed_${p}hPa`], dir=h[`wind_direction_${p}hPa_${m}`]??h[`wind_direction_${p}hPa`];
+          let val=null;
+          if(s&&dir&&s.some(x=>x!=null)){
+            val={u:new Float64Array(HEURES),v:new Float64Array(HEURES)};
+            for(let t=0;t<HEURES;t++){
+              if(s[t]==null||dir[t]==null){ val.u[t]=val.v[t]=NaN; continue; }
+              val.u[t]=-s[t]*Math.sin(dir[t]*D2R); val.v[t]=-s[t]*Math.cos(dir[t]*D2R);   // direction = d'ou vient le vent
+            }
+          }
+          vent.set(cle(date,m,p,i,j),val);
+        }
+        // Niveau absent du modele (ECMWF : 900 et 800 hPa) : interpolation en ln(p) entre les niveaux voisins
+        for(const p of nivs){
+          if(vent.get(cle(date,m,p,i,j))) continue;
+          const ok=nivs.filter(q=>vent.get(cle(date,m,q,i,j))&&!vent.get(cle(date,m,q,i,j)).interp);
+          const bas=Math.min(...ok.filter(q=>q>p)), haut=Math.max(...ok.filter(q=>q<p));
+          if(!Number.isFinite(bas)||!Number.isFinite(haut)) continue;
+          const a=vent.get(cle(date,m,bas,i,j)), b=vent.get(cle(date,m,haut,i,j)), f=Math.log(bas/p)/Math.log(bas/haut);
+          const val={u:new Float64Array(HEURES),v:new Float64Array(HEURES),interp:true};
+          for(let t=0;t<HEURES;t++){ val.u[t]=a.u[t]+(b.u[t]-a.u[t])*f; val.v[t]=a.v[t]+(b.v[t]-a.v[t])*f; }
+          vent.set(cle(date,m,p,i,j),val); interpoles.add(`${MOD.find(x=>x.id===m).n} ${p} hPa`);
+        }
+      }
+    });
+  }
+}
+const interpoles=new Set();
+
+// Vent interpole (bilineaire dans l'espace, lineaire dans le temps). t : heures depuis la veille 00 UTC.
+// Renvoie [u,v] ; null si aucun des 4 noeuds n'est charge (noeuds notes dans `manque`) ; NaN si le modele n'a pas de donnee.
+function ventA(date,m,p,la,lo,t,manque){
+  const fi=la/DLA, fj=lo/DLO, i=Math.floor(fi), j=Math.floor(fj), a=fi-i, b=fj-j;
+  const h=Math.min(HEURES-2,Math.max(0,Math.floor(t))), ft=Math.min(1,Math.max(0,t-h));
+  let u=0,v=0,w=0;
+  for(const [di,dj,k] of [[0,0,(1-a)*(1-b)],[0,1,(1-a)*b],[1,0,a*(1-b)],[1,1,a*b]]){
+    const c=cle(date,m,p,i+di,j+dj);
+    if(!vent.has(c)){ manque.set(`${i+di},${j+dj}`,[i+di,j+dj]); continue; }
+    const x=vent.get(c); if(!x) return [NaN,NaN];
+    u+=k*(x.u[h]+(x.u[h+1]-x.u[h])*ft); v+=k*(x.v[h]+(x.v[h+1]-x.v[h])*ft); w+=k;
+  }
+  return w>1e-6?[u/w,v/w]:null;
+}
+
+/* ---------- Trajectoire d'un scenario ---------- */
+// Vitesse sol = vent local + vitesse de vol dans le sens du vent. Pas de 5 min, vent pris au milieu du pas.
+const PAS=5/60, KM_DEG=R*D2R/1000;
+function trajectoire(sc, P, manque){
+  let la=P.la, lo=P.lo, t=sc.t0, dernier=null; const pts=[[la,lo,t]];
+  while(t<sc.t1-1e-9){
+    const h=Math.min(PAS,sc.t1-t);
+    let w=ventA(P.date,sc.mod,sc.niv,la,lo,t+h/2,manque)||dernier;     // noeuds pas encore charges : dernier vent connu
+    if(!w) return null;
+    if(Number.isNaN(w[0])) return "vide";
+    dernier=w;
+    const s=Math.hypot(w[0],w[1]), k=s>0.5?(s+sc.vit)/s:1;             // vent quasi nul : pas de direction, derive seule
+    la+=w[1]*k*h/KM_DEG; lo+=w[0]*k*h/(KM_DEG*Math.cos(la*D2R)); t+=h;
+    pts.push([la,lo,t]);
+  }
+  return pts;
+}
+
+/* ---------- Enveloppe et mediane ---------- */
+// Mediane : position mediane (est, nord) de tous les scenarios a la meme fraction de leur vol.
+// Enveloppe : contour en etoile vu du decollage = pour chaque cap (pas de 2°), la plus grande distance atteinte par
+// une trajectoire ; elle contient toutes les trajectoires, y compris quand le vent tourne dans la journee.
+// Coeur : meme contour pour la moitie des scenarios les plus proches de la mediane (ecart moyen le long du vol).
+const NS=60, BIN=2, NB=360/BIN;
+const wrap=a=>((a+540)%360)-180;
+function quantile(tri,q){ const x=(tri.length-1)*q, i=Math.floor(x); return tri[i]+((tri[Math.min(i+1,tri.length-1)]-tri[i])*(x-i)); }
+const mediane=v=>quantile(v.slice().sort((a,b)=>a-b),.5);
+function etoile(trajs, P){
+  const r=new Float64Array(NB);
+  for(const T of trajs) for(let k=1;k<T.xy.length;k++){
+    const [x0,y0]=T.xy[k-1], [x1,y1]=T.xy[k], n=Math.max(1,Math.ceil(Math.hypot(x1-x0,y1-y0)/1000));
+    for(let i=1;i<=n;i++){
+      const x=x0+(x1-x0)*i/n, y=y0+(y1-y0)*i/n, d=Math.hypot(x,y), c=Math.floor(((Math.atan2(x,y)/D2R+360)%360)/BIN)%NB;
+      if(d>r[c]) r[c]=d;
+    }
+  }
+  const poly=[]; let origine=false;
+  for(let c=0;c<NB;c++){
+    const d=Math.max(r[(c+NB-1)%NB],r[c],r[(c+1)%NB]);       // marge d'un pas de cap de chaque cote
+    if(d>0){ poly.push(dest(P.la,P.lo,(c+.5)*BIN,d)); origine=false; }
+    else if(!origine){ poly.push([P.la,P.lo]); origine=true; }
+  }
+  return poly;
+}
+function analyser(trajs, P){
+  const proj=projector(P.la,P.lo);
+  for(const T of trajs){
+    T.xy=T.pts.map(([la,lo])=>proj(la,lo));
+    const f=T.xy[T.xy.length-1]; T.dist=Math.hypot(f[0],f[1])/1000; T.cap=(Math.atan2(f[0],f[1])/D2R+360)%360;
+    T.fin=T.pts[T.pts.length-1];
+    T.ech=[]; for(let s=0;s<=NS;s++){ const x=s/NS*(T.xy.length-1), i=Math.min(T.xy.length-2,Math.floor(x)), g=x-i;
+      T.ech.push([T.xy[i][0]+(T.xy[i+1][0]-T.xy[i][0])*g, T.xy[i][1]+(T.xy[i+1][1]-T.xy[i][1])*g]); }
+  }
+  const med=[]; for(let s=0;s<=NS;s++) med.push([mediane(trajs.map(T=>T.ech[s][0])), mediane(trajs.map(T=>T.ech[s][1]))]);
+  for(const T of trajs) T.ecart=T.ech.reduce((t,p,s)=>t+Math.hypot(p[0]-med[s][0],p[1]-med[s][1]),0)/(NS+1);
+  const proches=trajs.slice().sort((a,b)=>a.ecart-b.ecart).slice(0,Math.ceil(trajs.length/2));
+  const fin=med[NS], medDist=Math.hypot(fin[0],fin[1])/1000, capMed=(Math.atan2(fin[0],fin[1])/D2R+360)%360;
+  const dists=trajs.map(T=>T.dist).sort((a,b)=>a-b);
+  // Secteur equivalent (pour la carte des zones) : caps extremes des trajectoires au-dela de 10 km du decollage
+  let lo=Infinity, hi=-Infinity;
+  for(const T of trajs) for(const [x,y] of T.xy) if(Math.hypot(x,y)>=10000){ const e=wrap(Math.atan2(x,y)/D2R-capMed); if(e<lo) lo=e; if(e>hi) hi=e; }
+  const sect=hi>=lo?{axe:Math.round((capMed+(lo+hi)/2+360)%360), ouv:Math.max(1,Math.ceil(hi-lo)), rayon:Math.ceil(dists[dists.length-1]/10)*10}:null;
+  return {dists, env:etoile(trajs,P), coeur:etoile(proches,P), sect, capMed, medDist,
+          med:med.map(([x,y])=>dest(P.la,P.lo,Math.atan2(x,y)/D2R,Math.hypot(x,y)))};
+}
+
+/* ---------- Calcul ---------- */
+let resultat=null;
+function status(txt,err){ $("status").textContent=txt; $("status").classList.toggle("err",!!err); }
+async function calculer(){
+  const P={la:num("lat"),lo:num("lon"),date:$("date").value};
+  if(P.la==null||P.lo==null||Math.abs(P.la)>89||Math.abs(P.lo)>180) return status("Coordonnées du décollage illisibles.",true);
+  if(!P.date) return status("Choisir un jour.",true);
+  const mods=picked("cMod"), nivs=picked("cNiv").map(Number), vits=picked("cVit").map(Number), decos=picked("cDeco").map(Number);
+  if(!mods.length||!nivs.length||!vits.length||!decos.length) return status("Cocher au moins un modèle, une hauteur, une vitesse et une heure de décollage.",true);
+  const [sr,ss]=sunTimes(P.date,P.la,P.lo), base=Date.parse(P.date+"T00:00:00Z")-864e5;
+  const t1=(+ss-base)/36e5-(+$("fin").value);
+  const scs=[];
+  for(const mod of mods) for(const niv of nivs) for(const vit of vits) for(const dec of decos){
+    const t0=(+sr-base)/36e5+dec; if(t0<t1-0.25) scs.push({mod,niv,vit,deco:dec,t0,t1});
+  }
+  if(!scs.length) return status("Aucun décollage possible avant la fin de vol : journée trop courte pour ces heures.",true);
+  // niveaux demandes au serveur : ceux coches, plus ceux qui encadrent un niveau absent d'ECMWF
+  const nivReq=[...new Set([...nivs,...(mods.includes("ecmwf_ifs025")?[925,850,700]:[])])].sort((a,b)=>b-a);
+  $("go").disabled=true; appels=0; interpoles.clear();
+  try{
+    let trajs=[], vides={}, noeuds=0;
+    for(let passe=1;passe<=12;passe++){
+      const manque=new Map(); trajs=[]; vides={};
+      for(const sc of scs){
+        const r=trajectoire(sc,P,manque);
+        if(r==="vide") vides[sc.mod]=(vides[sc.mod]||0)+1; else if(r) trajs.push({...sc,pts:r});
+      }
+      if(!manque.size) break;
+      if(passe===12||noeuds+manque.size>600) throw new Error("Trajectoires trop étendues pour la grille de vent : réduire les scénarios.");
+      noeuds+=manque.size;
+      status(`Vent : ${noeuds} points de grille demandés (passe ${passe})…`);
+      // un noeud est « manquant » s'il lui manque une seule serie : on redemande tous les modeles et niveaux retenus
+      await chargerNoeuds(P.date,[...manque.values()],mods,nivReq);
+    }
+    if(!trajs.length) throw new Error("Aucun modèle n'a de prévision de vent pour ce jour (échéance trop lointaine ou jour trop ancien).");
+    resultat={P,trajs,A:analyser(trajs,P),vides,scs:scs.length,sr,base};
+    dessiner(true);
+    const notes=[`${trajs.length} scénarios calculés`+(appels?`, ${noeuds} points de grille de vent lus`:" (vent déjà en mémoire)")+"."];
+    for(const [m,n] of Object.entries(vides)) notes.push(`${MOD.find(x=>x.id===m).n} : pas de prévision pour ce jour, ${n} scénarios écartés.`);
+    if(interpoles.size) notes.push(`Niveaux interpolés entre niveaux voisins : ${[...interpoles].join(", ")}.`);
+    status(notes.join("\n"), Object.keys(vides).length>0);
+  }catch(e){ status(e.message||String(e),true); }
+  finally{ $("go").disabled=false; }
+}
+
+/* ---------- Dessin ---------- */
+function couleurs(){
+  const f=FACT[$("couleur").value], vals=f.vals();
+  return {f, de:v=>PALETTE[vals.indexOf(v)%PALETTE.length]};
+}
+function dessiner(cadrer){
+  if(!resultat) return;
+  const {P,trajs,A,base}=resultat, {f,de}=couleurs(), k=$("couleur").value, voir=$("voir").value;
+  for(const g of [gFond,gTraj,gPose,gTop]) g.clearLayers();
+  const dMax=A.dists[A.dists.length-1], pasKm=dMax>240?100:dMax>100?50:dMax>40?20:10;
+  for(let d=pasKm;d<dMax+pasKm;d+=pasKm){
+    L.circle([P.la,P.lo],{radius:d*1000,color:"#7c8590",weight:1,dashArray:"3 5",fill:false,interactive:false}).addTo(gFond);
+    L.marker(dest(P.la,P.lo,A.capMed+90,d*1000),{interactive:false,icon:L.divIcon({className:"ringlab",html:`${d} km`,iconSize:[0,0]})}).addTo(gFond);
+  }
+  let env=null;
+  if(A.env.length>2) env=L.polygon(A.env,{color:"#0b4f8a",weight:1.5,fillOpacity:.13,interactive:false}).addTo(gFond);
+  if(A.coeur.length>2) L.polygon(A.coeur,{color:"#0b4f8a",weight:1,fillOpacity:.28,interactive:false}).addTo(gFond);
+  const h=t=>hm(new Date(base+t*36e5));
+  const info=T=>`<b>${T.dist.toFixed(0)} km</b> · cap ${T.cap.toFixed(0)}°<br>${esc(FACT.mod.lab(T.mod))} · ${FACT.niv.lab(T.niv)} · +${T.vit} km/h<br>décollage ${h(T.t0)} → posé ${h(T.fin[2])}`;
+  for(const T of trajs){
+    const c=de(T[k]);
+    if(voir==="tout") L.polyline(T.pts.filter((_,i)=>i%3===0||i===T.pts.length-1).map(p=>[p[0],p[1]]),{color:c,weight:1.2,opacity:.55}).bindTooltip(info(T),{sticky:true}).addTo(gTraj);
+    if(voir!=="rien") L.circleMarker([T.fin[0],T.fin[1]],{radius:3.5,color:c,weight:1,fillColor:c,fillOpacity:.85}).bindTooltip(info(T)).addTo(gPose);
+  }
+  if(A.med.length>1) L.polyline(A.med,{color:"#fff",weight:7,opacity:.8,interactive:false}).addTo(gTop),
+    L.polyline(A.med,{color:getComputedStyle(document.documentElement).getPropertyValue("--magenta").trim()||"#b0186a",weight:4})
+      .bindTooltip(`Trajectoire médiane : posé à ${A.medDist.toFixed(0)} km, cap ${A.capMed.toFixed(0)}°`,{sticky:true}).addTo(gTop);
+  legende.addTo(map);
+  if(cadrer) map.fitBounds((env?env.getBounds():L.latLngBounds(trajs.map(T=>[T.fin[0],T.fin[1]]))).extend([P.la,P.lo]),{padding:[30,30]});
+
+  // Panneau : chiffres et tableau par valeur du critere de couleur
+  const q=x=>quantile(A.dists,x).toFixed(0);
+  $("kpis").innerHTML=`<div class="kpi"><b>${q(0)}</b><span>km mini</span></div><div class="kpi"><b>${q(.5)}</b><span>km médiane</span></div><div class="kpi"><b>${q(1)}</b><span>km maxi</span></div>`;
+  $("secteur").textContent=A.sect?`Secteur équivalent pour Secteur VFR : axe ${A.sect.axe}°, ouverture ${A.sect.ouv}°, rayon ${A.sect.rayon} km.`:"Trajectoires de moins de 10 km : pas de secteur.";
+  const lignes=f.vals().map(v=>{ const g=trajs.filter(T=>T[k]===v); if(!g.length) return "";
+    const ds=g.map(T=>T.dist).sort((a,b)=>a-b);
+    const cx=g.reduce((s,T)=>s+Math.sin(T.cap*D2R),0), cy=g.reduce((s,T)=>s+Math.cos(T.cap*D2R),0);
+    return `<tr><td><i style="background:${de(v)}"></i>${esc(f.lab(v))}</td><td>${ds[0].toFixed(0)}</td><td>${quantile(ds,.5).toFixed(0)}</td><td>${ds[ds.length-1].toFixed(0)}</td><td>${((Math.atan2(cx,cy)/D2R+360)%360).toFixed(0)}°</td></tr>`; }).join("");
+  $("tab").innerHTML=`<tr><th>${f.t}</th><th>mini</th><th>médiane</th><th>maxi</th><th>cap</th></tr>${lignes}`;
+  $("res").hidden=false;
+}
+
+/* ---------- Parametres memorises ---------- */
+const CHAMPS=["site","lat","lon","fin","couleur","voir"], CASES=["cDeco","cVit","cNiv","cMod"];
+function sauver(){ try{ localStorage.setItem("enveloppe",JSON.stringify({...Object.fromEntries(CHAMPS.map(k=>[k,$(k).value])),
+  ...Object.fromEntries(CASES.map(k=>[k,picked(k)]))})); }catch(e){} }
+function relire(){ try{ const o=JSON.parse(localStorage.getItem("enveloppe")||"null"); if(!o) return;
+  for(const k of CHAMPS) if(o[k]!=null) $(k).value=o[k];
+  for(const k of CASES) if(Array.isArray(o[k])&&o[k].length) $(k).querySelectorAll("input").forEach(i=>i.checked=o[k].includes(i.value));
+}catch(e){} }
+
+{ const auj=new Date(), iso=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`;
+  $("date").value=iso(auj); $("date").min=iso(new Date(+auj-60*864e5)); $("date").max=iso(new Date(+auj+6*864e5)); }
+relire(); majClear(); majPoint();
+{ const la=num("lat"), lo=num("lon"); if(la!=null&&lo!=null) map.setView([la,lo],8); }
+$("lat").addEventListener("change",majPoint); $("lon").addEventListener("change",majPoint);
+$("date").addEventListener("change",majSoleil); $("fin").addEventListener("change",()=>{ majSoleil(); sauver(); });
+$("form").addEventListener("change",sauver);
+$("form").addEventListener("submit",e=>{ e.preventDefault(); calculer(); });
+$("couleur").addEventListener("change",()=>{ sauver(); dessiner(false); });
+$("voir").addEventListener("change",()=>{ sauver(); dessiner(false); });
+</script>
+</body>
+</html>
