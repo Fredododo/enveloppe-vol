@@ -81,6 +81,28 @@ td i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:
 .maplegend{background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:4px;padding:6px 9px;font-size:12px;display:grid;gap:3px;box-shadow:0 1px 4px rgba(0,0,0,.25)}
 .maplegend i{display:inline-block;width:18px;height:0;border-top:3px solid;margin-right:6px;vertical-align:middle}
 .maplegend i.fill{height:10px;border:1px solid;opacity:.8}
+.vues{display:grid;grid-template-columns:1fr 1fr;gap:4px;border-bottom:1px solid var(--line);padding-bottom:6px}
+.vues button{font:600 14px var(--f-ui);color:var(--muted);background:none;border:0;border-bottom:3px solid transparent;padding:6px 4px;cursor:pointer}
+.vues button:hover{color:var(--ink)}
+.vues button[aria-selected="true"]{color:var(--ink);border-bottom-color:var(--magenta)}
+#zone{flex:1 1 auto;height:100%;min-width:0;overflow-y:auto;padding:16px 20px 32px}
+#zone .in{max-width:760px;margin:0 auto;display:grid;gap:14px}
+#zone h2{font-size:18px;margin:0;text-wrap:balance}
+#zRes{font-size:17px;font-weight:600;display:flex;align-items:center;gap:8px;min-height:28px}
+#zRes i{width:22px;border-top:4px solid #E24B4A;flex:none}
+#zSvg{width:100%;height:auto;background:var(--panel);border:1px solid var(--line);border-radius:6px}
+#zSvg text{font:600 13px var(--f-ui);fill:var(--ink)}
+#zSvg .ombre{fill:rgba(124,133,144,.22);stroke:var(--muted);stroke-width:.6}
+.zleg{display:flex;flex-wrap:wrap;gap:4px 16px;font-size:12.5px}
+.zleg i{display:inline-block;width:22px;border-top:3px dashed;margin-right:6px;vertical-align:middle}
+.zleg i.plein{border-top-style:solid;border-top-width:5px}
+#zone table tr[data-t],#zone table tr[data-m]{cursor:pointer}
+#zone table tr[data-t]:hover,#zone table tr[data-m]:hover{background:var(--panel)}
+#zone table tr.sel{background:var(--panel);box-shadow:inset 3px 0 0 var(--magenta)}
+#zone table td.att{color:#c92a2a;font-weight:600}
+@media (prefers-color-scheme:dark){#zone table td.att{color:#ff8787}}
+.rng{display:grid;grid-template-columns:1fr auto;gap:8px;align-items:center}
+.rng output{font:500 13px var(--f-data)}
 @media (max-width:760px){
   body{flex-direction:column}
   #panel{width:100%;flex:0 0 46%;border-right:0;border-bottom:1px solid var(--line);padding-right:max(16px,env(safe-area-inset-right,0px))}
@@ -91,6 +113,11 @@ td i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:
 <aside id="panel">
   <h1><small>Parapente · distance en plaine</small>Enveloppe de vol</h1>
   <a class="aide" href="https://fredododo.github.io/secteur-vfr/" target="_blank" rel="noopener">Zones actives sur le trajet : Secteur VFR ↗</a>
+
+  <nav class="vues" role="tablist" aria-label="Écran">
+    <button type="button" role="tab" data-vue="env" aria-selected="true">Enveloppe de vol</button>
+    <button type="button" role="tab" data-vue="zone" aria-selected="false">Zone d'attaque</button>
+  </nav>
 
   <form id="form" autocomplete="off" style="display:grid;gap:14px">
     <fieldset>
@@ -115,10 +142,10 @@ td i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:
       <legend>Journée</legend>
       <div class="row">
         <label class="f">Jour <input id="date" type="date"></label>
-        <label class="f">Couche limite mini au décollage (m sol)
+        <label class="f" data-pour="env">Couche limite mini au décollage (m sol)
           <input id="seuil" type="text" inputmode="numeric" value="600"></label>
       </div>
-      <div class="row">
+      <div class="row" data-pour="env">
         <label class="f">Fin de vol
           <select id="fin">
             <option value="0" selected>coucher du soleil</option><option value="1">coucher − 1 h</option><option value="2">coucher − 2 h</option>
@@ -128,32 +155,41 @@ td i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:
       <div class="hint" id="sunHint"></div>
     </fieldset>
 
-    <fieldset>
+    <fieldset data-pour="env">
       <legend>Heure de décollage (après le lever du soleil)</legend>
       <div class="checks" id="cDeco"></div>
     </fieldset>
-    <fieldset>
+    <fieldset data-pour="env">
       <legend>Vitesse de vol ajoutée au vent</legend>
       <div class="checks" id="cVit"></div>
       <div class="hint">Avance moyenne dans la masse d'air, dans le sens du vent (transitions moins le temps passé en thermique).</div>
     </fieldset>
-    <fieldset>
+    <fieldset data-pour="env">
       <legend>Hauteur de vol (vent pris à cette hauteur)</legend>
       <div class="checks" id="cNiv"></div>
       <div class="hint">Couche limite : hauteur prévue heure par heure le long du trajet, comptée depuis le sol
         (prévue par GFS et ECMWF ; moyenne des deux pour Météo-France et ICON). Niveaux fixes : altitudes
         approximatives des niveaux de pression (atmosphère standard).</div>
     </fieldset>
-    <fieldset>
+    <fieldset data-pour="env">
       <legend>Modèles de prévision</legend>
       <div class="checks" id="cMod"></div>
     </fieldset>
 
-    <button type="submit" class="btn primary" id="go">Calculer l'enveloppe</button>
-    <div id="status" role="status">Choisir un site et un jour, puis calculer.</div>
+    <button type="submit" class="btn primary" id="go" data-pour="env">Calculer l'enveloppe</button>
+    <div id="status" role="status" data-pour="env">Choisir un site et un jour, puis calculer.</div>
+
+    <fieldset data-pour="zone" hidden>
+      <legend>Ombre du nuage : bord à attaquer</legend>
+      <label class="f">Modèle de prévision <select id="zMod"></select></label>
+      <label class="f">Heure
+        <span class="rng"><input id="zHeure" type="range" min="0" max="1" step="1" value="0"><output id="zHeureO">—</output></span></label>
+      <button type="button" class="btn primary" id="zGo">Lire le vent prévu</button>
+      <div id="zStatus" role="status" class="hint">Au-dessus du décollage choisi, heure par heure, du lever au coucher du soleil.</div>
+    </fieldset>
   </form>
 
-  <section id="res" hidden style="display:grid;gap:14px">
+  <section id="res" hidden data-pour="env" style="display:grid;gap:14px">
     <fieldset>
       <legend>Résultat</legend>
       <div class="kpis" id="kpis"></div>
@@ -187,6 +223,39 @@ td i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:
     <b>Outil d'aide à la préparation : ne remplace ni le briefing météo ni le briefing aéronautique.</b></div>
 </aside>
 <div id="map"></div>
+<main id="zone" hidden>
+  <div class="in">
+    <h2>Quel bord de l'ombre du nuage attaquer ?</h2>
+    <div id="zRes"><i></i><span id="zResT" aria-live="polite">Lire le vent prévu pour afficher le calcul.</span></div>
+    <svg id="zSvg" viewBox="0 0 680 460" role="img" aria-labelledby="zTitre">
+      <title id="zTitre">Ombre du nuage vue de dessus, vent au nuage vers le haut : secteur à attaquer en rouge, secteur à éviter en noir</title>
+      <circle class="ombre" cx="340" cy="230" r="150"/>
+      <g id="zG"></g>
+    </svg>
+    <div class="zleg">
+      <span><i style="border-color:#378ADD"></i>Vent au nuage (dans l'ombre), vers le haut</span>
+      <span><i style="border-color:#1D9E75"></i>Vent au sol (hors de l'ombre)</span>
+      <span><i class="plein" style="border-color:#E24B4A"></i>Différence : bord à attaquer</span>
+      <span><i class="plein" style="border-color:#111"></i>Bord à éviter</span>
+    </div>
+    <div class="hint" id="zDetail"></div>
+    <div>
+      <div class="hint" id="zTabJourT"></div>
+      <table id="zTabJour"></table>
+    </div>
+    <div>
+      <div class="hint" id="zTabModT"></div>
+      <table id="zTabMod"></table>
+    </div>
+    <div class="legal"><b>Calcul :</b> différence = vent au nuage − vent au sol (en vecteurs). Vue depuis l'air au sol, l'ombre
+      avance dans cette direction : de ce côté elle arrive sur de l'air encore chauffé par le soleil ; du côté opposé le
+      sol vient de passer à l'ombre. En dessous de 3 km/h de différence, aucun bord n'est privilégié.
+      <b>Données :</b> vent au nuage = vent prévu au sommet de la couche limite ; vent au sol = vent prévu à 10 m ; lus
+      sur la grille d'environ 45 km et interpolés au-dessus du décollage. Le dessin est dans le repère du pilote, dos au
+      vent du nuage ; les heures d'horloge se lisent avec 12 h dans le sens où va le nuage. Les caps sont géographiques.
+      Ni relief, ni brise, ni forme réelle du nuage.</div>
+  </div>
+</main>
 
 <script>
 "use strict";
@@ -368,12 +437,13 @@ async function chargerNoeuds(date, noeuds, mods, nivs){
         return a&&a.some(x=>x!=null)?Float64Array.from(a.slice(0,HEURES),x=>x==null?NaN:x):null; };
       vent.set(`${date}|blh|${i}|${j}`,{g:serie(BLH_MODS[0]),e:serie(BLH_MODS[1]),elev:c[n].elevation||0});
     });
-    const d=await openMeteo(lot,date,nivs.flatMap(p=>[`wind_speed_${p}hPa`,`wind_direction_${p}hPa`]).join(","),mods);
+    const d=await openMeteo(lot,date,"wind_speed_10m,wind_direction_10m,"+nivs.flatMap(p=>[`wind_speed_${p}hPa`,`wind_direction_${p}hPa`]).join(","),mods);
     lot.forEach(([i,j],n)=>{
       const h=d[n].hourly;
       for(const m of mods){
-        for(const p of nivs){
-          const s=h[`wind_speed_${p}hPa_${m}`]??h[`wind_speed_${p}hPa`], dir=h[`wind_direction_${p}hPa_${m}`]??h[`wind_direction_${p}hPa`];
+        for(const p of [...nivs,"sol"]){                                  // "sol" : vent a 10 m
+          const nom=p==="sol"?"10m":p+"hPa";
+          const s=h[`wind_speed_${nom}_${m}`]??h[`wind_speed_${nom}`], dir=h[`wind_direction_${nom}_${m}`]??h[`wind_direction_${nom}`];
           let val=null;
           if(s&&dir&&s.some(x=>x!=null)){
             val={u:new Float64Array(HEURES),v:new Float64Array(HEURES)};
@@ -641,8 +711,135 @@ function dessiner(cadrer){
   $("res").hidden=false;
 }
 
+/* ---------- Zone d'attaque : bord de l'ombre du nuage ---------- */
+// Difference = vent au nuage - vent au sol. Vue depuis l'air au sol, l'ombre avance dans cette direction : c'est le
+// bord a attaquer ; le bord oppose est a eviter. Vent au nuage : vent au sommet de la couche limite. Vent au sol : 10 m.
+$("zMod").innerHTML=MOD.map(m=>`<option value="${m.id}">${esc(m.n)} (${esc(m.d)})</option>`).join("");
+let zone=null;
+const SEUIL_DIFF=3, POS=["devant","devant à droite","à droite","derrière à droite","derrière","derrière à gauche","à gauche","devant à gauche"];
+const cap3=a=>String(Math.round((a%360+360)%360)%360).padStart(3,"0")+"°";
+function zoneVent(m,t,manque){
+  const {la,lo,date}=zone.P, c=coucheA(date,m,la,lo,t,manque);
+  if(!c) return null;
+  if(Number.isNaN(c.h)) return {vide:true};
+  const n=ventZ(date,m,c.elev+c.h,la,lo,t,manque), s=ventA(date,m,"sol",la,lo,t,manque);
+  if(!n||!s) return null;
+  if(Number.isNaN(n[0])||Number.isNaN(s[0])) return {vide:true};
+  const dx=n[0]-s[0], dy=n[1]-s[1], diff=Math.hypot(dx,dy), vers=v=>(Math.atan2(v[0],v[1])/D2R+360)%360;
+  const r={blh:c.h, n, s, vn:Math.hypot(n[0],n[1]), vs:Math.hypot(s[0],s[1]), capN:vers(n), capS:vers(s), diff};
+  if(diff>=SEUIL_DIFF){
+    r.capA=vers([dx,dy]);                                   // cap geographique du bord a attaquer
+    r.rel=((r.capA-r.capN)%360+360)%360;                    // angle dans le repere du pilote : 0 = devant (sens du nuage)
+    r.h=Math.round(r.rel/30)%12||12; r.hEv=(r.h+5)%12+1; r.pos=POS[Math.round(r.rel/45)%8];
+  }
+  return r;
+}
+async function zoneLire(){
+  const P={la:num("lat"),lo:num("lon"),date:$("date").value};
+  const dire=(t,err)=>{ $("zStatus").textContent=t; $("zStatus").style.color=err?"var(--warn)":""; };
+  if(P.la==null||P.lo==null||Math.abs(P.la)>89||Math.abs(P.lo)>180) return dire("Coordonnées du décollage illisibles.",true);
+  if(!P.date) return dire("Choisir un jour.",true);
+  const [sr,ss]=sunTimes(P.date,P.la,P.lo), base=Date.parse(P.date+"T00:00:00Z")-864e5;
+  zone={P,base,t0:Math.ceil((+sr-base)/36e5),t1:Math.floor((+ss-base)/36e5)};
+  $("zGo").disabled=true; dire("Lecture du vent prévu…");
+  try{
+    for(let passe=0;passe<4;passe++){
+      const manque=new Map();
+      for(const m of MOD) for(let t=zone.t0;t<=zone.t1;t++) zoneVent(m.id,t,manque);
+      if(!manque.size) break;
+      await chargerNoeuds(P.date,[...manque.values()],MOD.map(m=>m.id),TOUS);
+    }
+    const h=$("zHeure"); h.min=zone.t0; h.max=zone.t1; h.value=Math.min(zone.t1,Math.round((zone.t0+zone.t1)/2)+1);
+    dire(`Vent prévu le ${P.date.split("-").reverse().join("/")} au-dessus de ${$("site").value||`${P.la.toFixed(3)}, ${P.lo.toFixed(3)}`}.`);
+    zoneDessiner();
+  }catch(e){ dire(e.message||String(e),true); zone=null; }
+  finally{ $("zGo").disabled=false; }
+}
+// Dessin repris du schema du livre : vent au nuage vers le haut, pointilles bleus dans l'ombre, verts autour,
+// triangle des vecteurs au centre, secteur a attaquer en rouge et secteur oppose en noir.
+function zoneSvg(cs,ss,sa,avecBord){
+  const B="#378ADD",T="#1D9E75",C="#E24B4A",K="#111111",X=340,Y=230,R=150,W=.28;
+  function arrow(x1,y1,x2,y2,c,w,d){ const l=Math.hypot(x2-x1,y2-y1); if(l<3) return ""; const u=(x2-x1)/l,v=(y2-y1)/l,h=Math.min(d?10:14,l*.6),bx=x2-u*h,by=y2-v*h,k=h*.5;
+    return `<line x1="${x1}" y1="${y1}" x2="${bx}" y2="${by}" stroke="${c}" stroke-width="${w}"${d?` stroke-dasharray="${d} 7"`:""}/><polygon points="${x2},${y2} ${bx-v*k},${by+u*k} ${bx+v*k},${by-u*k}" fill="${c}"/>`; }
+  const dash=s=>(2+s*.4).toFixed(1);                       // tirets d'autant plus longs que le vent est fort
+  function inner(s){ let o=""; const G=R-14;
+    for(const d of [-115,-69,-23,23,69,115]){ const h=Math.sqrt(G*G-d*d); o+=arrow(X+d,Y+h,X+d,Y-h,B,1.5,dash(s)); }
+    return o; }
+  function flow(u,v,s){ let o="";
+    for(let k=-9;k<=9;k++){ const d=k*46+23,px=X-v*d,py=Y+u*d; let a=-1e4,b=1e4;
+      for(const [p,q,lo,hi] of [[px,u,12,668],[py,v,12,448]]){
+        if(Math.abs(q)<1e-6){ if(p<lo||p>hi) b=-1e5; continue; }
+        const t=[(lo-p)/q,(hi-p)/q].sort((m,n)=>m-n); a=Math.max(a,t[0]); b=Math.min(b,t[1]); }
+      if(b<=a) continue;
+      const G=R+14,seg=[];
+      if(Math.abs(d)<G){ const h=Math.sqrt(G*G-d*d); seg.push([a,Math.min(-h,b)],[Math.max(h,a),b]); } else seg.push([a,b]);
+      for(const [m,n] of seg) if(n-m>28) o+=arrow(px+u*m,py+v*m,px+u*n,py+v*n,T,1.5,dash(s)); }
+    return o; }
+  function sector(u,v,c,t){
+    const a=Math.atan2(v,u),p=q=>(X+R*Math.cos(a+q))+" "+(Y+R*Math.sin(a+q)),d=`M${p(-W)}A${R} ${R} 0 0 1 ${p(W)}`;
+    const an=u>.35?"start":u<-.35?"end":"middle",lx=X+u*166,ly=Y+v*172+5,rx=an==="start"?lx-5:an==="end"?lx-79:lx-42;
+    const halo=c===K?`<path d="${d}" fill="none" stroke="#ffffff" stroke-width="15" stroke-linecap="round"/>`:"";
+    return {hole:`<rect x="${rx}" y="${ly-17}" width="84" height="24" fill="#000"/>`,
+      lab:halo+`<path d="${d}" fill="none" stroke="${c}" stroke-width="12" stroke-linecap="round"/><text x="${lx}" y="${ly}" text-anchor="${an}">${t}</text>`}; }
+  const r=sa*D2R, c=[0,-cs], s=[ss*Math.sin(r),-ss*Math.cos(r)], dx=c[0]-s[0], dy=c[1]-s[1], m=Math.hypot(dx,dy);
+  let o="",lab="",hole="";
+  if(avecBord){ const u=dx/m,v=dy/m,g=sector(u,v,C,"À attaquer"),e=sector(-u,-v,K,"À éviter"); hole=g.hole+e.hole; lab=e.lab+g.lab; }
+  o+=`<mask id="zMk" maskUnits="userSpaceOnUse" x="0" y="0" width="680" height="460"><rect width="680" height="460" fill="#fff"/>${hole}</mask>`;
+  if(ss>0.5) o+=`<g mask="url(#zMk)">${flow(Math.sin(r),-Math.cos(r),ss)}</g>`;
+  if(cs>0.5) o+=`<g opacity="0.65">${inner(cs)}</g>`;
+  o+=lab;
+  const f=Math.min(4,120/Math.max(ss,m,1)),ax=X-s[0]*f,ay=Y-s[1]*f,L=Math.max(cs,ss,m,1);
+  const q=Math.abs(c[0]*s[1]-c[1]*s[0])/L<5&&ss>0.5?18:0;       // vents alignes : fleches ecartees pour rester lisibles
+  o+=arrow(ax+q,ay,ax+q+c[0]*f,ay+c[1]*f,B,4)+arrow(ax-q,ay,X-q,Y,T,4);
+  if(avecBord) o+=arrow(X,Y,X+dx*f,Y+dy*f,C,5);
+  return o;
+}
+function zoneDessiner(){
+  if(!zone) return;
+  const m=$("zMod").value, t=+$("zHeure").value, vide=new Map(), heure=x=>hm(new Date(zone.base+x*36e5));
+  $("zHeureO").textContent=heure(t);
+  const v=zoneVent(m,t,vide), nomM=MOD.find(x=>x.id===m).n;
+  const vent=(cap,vit)=>`${cap3(cap+180)} ${Math.round(vit)}`;                 // meteo : direction d'ou vient le vent, km/h
+  if(!v||v.vide){
+    $("zG").innerHTML=""; $("zResT").textContent=`${nomM} : pas de prévision pour ce jour.`; $("zDetail").textContent="";
+  }else{
+    const sa=wrap(v.capS-v.capN), nord=-v.capN;                                // nord dans le repere du pilote
+    $("zG").innerHTML=zoneSvg(v.vn,v.vs,sa,v.capA!=null)
+      +`<g transform="translate(46,52) rotate(${nord.toFixed(1)})"><line x1="0" y1="16" x2="0" y2="-16" stroke="var(--muted)" stroke-width="1.5"/><polygon points="0,-24 -5,-13 5,-13" fill="var(--muted)"/></g><text x="46" y="96" text-anchor="middle" style="font-weight:500;fill:var(--muted)">nord</text>`;
+    $("zResT").textContent=v.capA!=null
+      ?`Attaquer ${v.pos}, à ${v.h} h (cap ${cap3(v.capA)}) ; éviter à ${v.hEv} h. Différence de ${Math.round(v.diff)} km/h.`
+      :`Vents presque identiques (${v.diff.toFixed(1)} km/h de différence) : aucun bord privilégié.`;
+    const cote=Math.abs(sa)<3?"dans le même sens":`pousse ${Math.round(Math.abs(sa))}° ${sa>0?"à droite":"à gauche"}`;
+    $("zDetail").textContent=`${nomM}, ${heure(t)} : couche limite ${Math.round(v.blh/10)*10} m sol. Vent au nuage du ${vent(v.capN,v.vn)} km/h. `
+      +`Vent au sol du ${vent(v.capS,v.vs)} km/h, ${cote} par rapport au vent au nuage.`;
+  }
+  const cell=x=>!x||x.vide?`<td colspan="5">pas de prévision</td>`
+    :`<td>${Math.round(x.blh/10)*10} m</td><td>${vent(x.capN,x.vn)}</td><td>${vent(x.capS,x.vs)}</td><td>${Math.round(x.diff)}</td>`
+     +(x.capA!=null?`<td class="att">${x.h} h · ${cap3(x.capA)}</td>`:`<td>aucun</td>`);
+  const tete=p=>`<tr><th>${p}</th><th>Couche limite</th><th>Vent nuage</th><th>Vent sol</th><th>Diff. km/h</th><th>À attaquer</th></tr>`;
+  let j=""; for(let x=zone.t0;x<=zone.t1;x++) j+=`<tr data-t="${x}"${x===t?' class="sel"':""}><td>${heure(x)}</td>${cell(zoneVent(m,x,vide))}</tr>`;
+  $("zTabJourT").textContent=`Au fil de la journée, ${nomM} (cliquer une ligne pour l'afficher). Vents : direction d'où ils viennent et km/h.`;
+  $("zTabJour").innerHTML=tete("Heure")+j;
+  $("zTabModT").textContent=`Selon les modèles, à ${heure(t)} (cliquer une ligne pour changer de modèle).`;
+  $("zTabMod").innerHTML=tete("Modèle")+MOD.map(x=>`<tr data-m="${x.id}"${x.id===m?' class="sel"':""}><td>${esc(x.n)}</td>${cell(zoneVent(x.id,t,vide))}</tr>`).join("");
+}
+$("zGo").addEventListener("click",zoneLire);
+$("zHeure").addEventListener("input",zoneDessiner);
+$("zMod").addEventListener("change",()=>{ sauver(); zoneDessiner(); });
+$("zTabJour").addEventListener("click",e=>{ const r=e.target.closest("[data-t]"); if(r){ $("zHeure").value=r.dataset.t; zoneDessiner(); } });
+$("zTabMod").addEventListener("click",e=>{ const r=e.target.closest("[data-m]"); if(r){ $("zMod").value=r.dataset.m; sauver(); zoneDessiner(); } });
+
+/* ---------- Ecrans : enveloppe de vol (carte) ou zone d'attaque (schema) ---------- */
+function setVue(v){
+  document.querySelectorAll(".vues button").forEach(b=>b.setAttribute("aria-selected",b.dataset.vue===v));
+  document.querySelectorAll("[data-pour]").forEach(e=>{ e.hidden=e.dataset.pour!==v||(e.id==="res"&&!resultat); });
+  $("map").hidden=v!=="env"; $("zone").hidden=v!=="zone";
+  if(v==="env") map.invalidateSize(); else if(!zone) zoneLire();
+}
+document.querySelector(".vues").addEventListener("click",e=>{ const b=e.target.closest("[data-vue]"); if(b) setVue(b.dataset.vue); });
+
 /* ---------- Parametres memorises ---------- */
-const CHAMPS=["site","lat","lon","fin","seuil","couleur","voir"], CASES=["cDeco","cVit","cNiv","cMod"];
+const CHAMPS=["site","lat","lon","fin","seuil","couleur","voir","zMod"], CASES=["cDeco","cVit","cNiv","cMod"];
 function sauver(){ try{ localStorage.setItem("enveloppe",JSON.stringify({...Object.fromEntries(CHAMPS.map(k=>[k,$(k).value])),
   ...Object.fromEntries(CASES.map(k=>[k,picked(k)]))})); }catch(e){} }
 function relire(){ try{ const o=JSON.parse(localStorage.getItem("enveloppe")||"null"); if(!o) return;

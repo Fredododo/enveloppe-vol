@@ -32,6 +32,18 @@ Résultat sur la carte :
 
 Limites : ni relief, ni plafond, ni espaces aériens, ni arrêt des thermiques.
 
+## Écran « Zone d'attaque »
+
+Second écran de la page : quel bord de l'ombre d'un nuage attaquer pour y chercher le thermique.
+
+- Calcul : différence = vent au nuage − vent au sol (en vecteurs). Vue depuis l'air au sol, l'ombre avance dans
+  cette direction : c'est le bord à attaquer (secteur rouge) ; le bord opposé est à éviter (secteur noir). En
+  dessous de 3 km/h de différence, aucun bord n'est privilégié.
+- Données : vent au nuage = vent prévu au sommet de la couche limite ; vent au sol = vent prévu à 10 m ; au-dessus
+  du décollage choisi, heure par heure du lever au coucher du soleil, pour chacun des quatre modèles.
+- Dessin dans le repère du pilote, dos au vent du nuage (12 h = sens où va le nuage), avec le nord indiqué ; le
+  résultat est donné en heure d'horloge et en cap géographique.
+
 ## Fichiers
 
 - `index.html` : toute l'application (HTML, CSS et JavaScript, carte Leaflet). Aucun serveur ni clé d'accès.
