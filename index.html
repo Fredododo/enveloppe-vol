@@ -353,7 +353,7 @@ function majSoleil(){
 }
 const legende=L.control({position:"bottomright"});
 legende.onAdd=()=>{ const d=L.DomUtil.create("div","maplegend");
-  d.innerHTML=`<span><i style="border-color:var(--magenta)"></i>Trajectoire médiane</span>
+  d.innerHTML=`<span><i style="border-color:var(--magenta);border-top-style:dashed"></i>Trajectoire médiane, prolongée jusqu'au bord</span>
     <span><i class="fill" style="border-color:#0b4f8a;background:#0b4f8a66"></i>Moitié des scénarios la plus proche de la médiane</span>
     <span><i class="fill" style="border-color:#0b4f8a;background:#0b4f8a22"></i>Enveloppe de tous les scénarios</span>`; return d; };
 
@@ -573,14 +573,24 @@ function etoile(trajs, P){
       if(d>r[c]) r[c]=d;
     }
   }
-  const poly=[]; let origine=false;
+  const poly=[]; let origine=false; poly.r=new Float64Array(NB);   // poly.r : rayon du contour par cap
   for(let c=0;c<NB;c++){
-    const d=Math.max(r[(c+NB-1)%NB],r[c],r[(c+1)%NB]);       // marge d'un pas de cap de chaque cote
+    const d=poly.r[c]=Math.max(r[(c+NB-1)%NB],r[c],r[(c+1)%NB]);       // marge d'un pas de cap de chaque cote
     if(d>0){ poly.push(dest(P.la,P.lo,(c+.5)*BIN,d)); origine=false; }
     else if(!origine){ poly.push([P.la,P.lo]); origine=true; }
   }
   return poly;
 }
+// Lissage du trace : moyenne glissante sur +/- 8 points (16 km), fenetre reduite pres des bouts (qui ne bougent pas).
+function lisse(l){ return l.map((_,i)=>{ const w=Math.min(8,i,l.length-1-i), v=l.slice(i-w,i+w+1);
+  return [v.reduce((a,p)=>a+p[0],0)/v.length, v.reduce((a,p)=>a+p[1],0)/v.length]; }); }
+// Points tous les `pas` metres le long du trace, dernier point compris.
+function reech(l,pas){ const o=[l[0]]; let reste=pas;
+  for(let i=1;i<l.length;i++){ let [x0,y0]=l[i-1]; const [x1,y1]=l[i]; let d=Math.hypot(x1-x0,y1-y0);
+    while(d>=reste){ const g=reste/d; x0+=(x1-x0)*g; y0+=(y1-y0)*g; o.push([x0,y0]); d-=reste; reste=pas; }
+    reste-=d; }
+  if(reste<pas-1) o.push(l[l.length-1]);
+  return o; }
 function analyser(trajs, P){
   const proj=projector(P.la,P.lo);
   for(const T of trajs){
@@ -599,8 +609,38 @@ function analyser(trajs, P){
   let lo=Infinity, hi=-Infinity;
   for(const T of trajs) for(const [x,y] of T.xy) if(Math.hypot(x,y)>=10000){ const e=wrap(Math.atan2(x,y)/D2R-capMed); if(e<lo) lo=e; if(e>hi) hi=e; }
   const sect=hi>=lo?{axe:Math.round((capMed+(lo+hi)/2+360)%360), ouv:Math.max(1,Math.ceil(hi-lo)), rayon:Math.ceil(dists[dists.length-1]/10)*10}:null;
-  return {dists, env:etoile(trajs,P), coeur:etoile(proches,P), sect, capMed, medDist,
-          med:med.map(([x,y])=>dest(P.la,P.lo,Math.atan2(x,y)/D2R,Math.hypot(x,y)))};
+  // Prolongement : au-dela du pose median, axe des scenarios qui vont plus loin = cap median de leur premier
+  // passage a chaque distance (pas de 2 km), tant qu'il reste au moins 10 % des scenarios. Cap lisse, raccord progressif sur 10 km.
+  for(const T of trajs){ T.dk=T.xy.map(([x,y])=>Math.hypot(x,y)); T.dmax=Math.max(...T.dk); }
+  const pol=(c,d)=>[d*Math.sin(c*D2R),d*Math.cos(c*D2R)], suite=[pol(capMed,medDist*1000)], rMax=Math.max(...trajs.map(T=>T.dmax)), brut=[]; let nSuite=0;
+  for(let r=medDist*1000+2000;;r+=2000){
+    const rr=Math.min(r,rMax), e=[];
+    for(const T of trajs) if(T.dmax>=rr){ let k=1; while(T.dk[k]<rr) k++;
+      const g=T.dk[k]>T.dk[k-1]?(rr-T.dk[k-1])/(T.dk[k]-T.dk[k-1]):1, x=T.xy[k-1][0]+(T.xy[k][0]-T.xy[k-1][0])*g, y=T.xy[k-1][1]+(T.xy[k][1]-T.xy[k-1][1])*g;
+      e.push(wrap(Math.atan2(x,y)/D2R-capMed)); }
+    if(e.length<Math.max(1,trajs.length*.1)) break;          // trop peu de scenarios : l'axe n'a plus de sens
+    if(!nSuite) nSuite=e.length;
+    brut.push([rr,mediane(e)]);
+    if(r>=rMax) break;
+  }
+  let bout=[capMed,medDist*1000];                                                          // cap, distance du bout du trait
+  brut.forEach(([rr],i)=>{ const v=brut.slice(Math.max(0,i-4),i+5).map(x=>x[1]);          // lissage sur +/- 8 km
+    bout=[capMed+v.reduce((a,x)=>a+x,0)/v.length*Math.min(1,(rr-medDist*1000)/10000),rr]; suite.push(pol(bout[0],bout[1])); });
+  // Ensuite, tout droit dans la direction moyenne de la mediane (cap decollage -> pose median) jusqu'au bord de l'enveloppe.
+  const env=etoile(trajs,P), droit=[pol(bout[0],bout[1])];
+  let bx=bout[1]*Math.sin(bout[0]*D2R), by=bout[1]*Math.cos(bout[0]*D2R), bordDist=bout[1]/1000;
+  for(let i=0;i<2000;i++){
+    const x=bx+1000*Math.sin(capMed*D2R), y=by+1000*Math.cos(capMed*D2R), d=Math.hypot(x,y), c=((Math.atan2(x,y)/D2R+360)%360);
+    if(d>env.r[Math.floor(c/BIN)%NB]) break;
+    bx=x; by=y; bordDist=d/1000; droit.push([x,y]);
+  }
+  // Lissage d'un seul tenant : les trois troncons mis bout a bout, reechantillonnes tous les 2 km, lisses, puis recoupes.
+  const lon=l=>l.reduce((t,p,i)=>i?t+Math.hypot(p[0]-l[i-1][0],p[1]-l[i-1][1]):0,0), PASL=2000;
+  const i1=Math.round(lon(med)/PASL), i2=i1+Math.round(lon(suite)/PASL);
+  const tout=lisse(lisse(reech(med.concat(suite.slice(1),droit.slice(1)),PASL)));
+  const geo=l=>l.map(([x,y])=>dest(P.la,P.lo,Math.atan2(x,y)/D2R,Math.hypot(x,y)));
+  return {dists, env, bordDist, coeur:etoile(proches,P), sect, capMed, medDist, nSuite, maxDist:(brut.length?brut[brut.length-1][0]:medDist*1000)/1000,
+          med:geo(tout.slice(0,i1+1)), suite:geo(tout.slice(i1,i2+1)), droit:geo(tout.slice(i2))};
 }
 
 /* ---------- Calcul ---------- */
@@ -693,9 +733,10 @@ function dessiner(cadrer){
     if(voir==="tout") L.polyline(T.pts.filter((_,i)=>i%3===0||i===T.pts.length-1).map(p=>[p[0],p[1]]),{color:c,weight:1.2,opacity:.55}).bindTooltip(info(T),{sticky:true}).addTo(gTraj);
     if(voir!=="rien") L.circleMarker([T.fin[0],T.fin[1]],{radius:3.5,color:c,weight:1,fillColor:c,fillOpacity:.85}).bindTooltip(info(T)).addTo(gPose);
   }
-  if(A.med.length>1) L.polyline(A.med,{color:"#fff",weight:7,opacity:.8,interactive:false}).addTo(gTop),
-    L.polyline(A.med,{color:getComputedStyle(document.documentElement).getPropertyValue("--magenta").trim()||"#b0186a",weight:4})
-      .bindTooltip(`Trajectoire médiane : posé à ${A.medDist.toFixed(0)} km, cap ${A.capMed.toFixed(0)}°`,{sticky:true}).addTo(gTop);
+  const trace=A.med.concat(A.suite.slice(1),A.droit.slice(1));     // mediane et prolongements : une seule courbe
+  if(trace.length>1) L.polyline(trace,{color:"#fff",weight:7,opacity:.8,interactive:false}).addTo(gTop),
+    L.polyline(trace,{color:getComputedStyle(document.documentElement).getPropertyValue("--magenta").trim()||"#b0186a",weight:4,dashArray:"6 8"})
+      .bindTooltip(`Trajectoire médiane : posé à ${A.medDist.toFixed(0)} km, cap ${A.capMed.toFixed(0)}°<br>prolongée par l'axe des scénarios plus longs jusqu'à ${A.maxDist.toFixed(0)} km (tant qu'il en reste 10 %),<br>puis tout droit jusqu'au bord de l'enveloppe, à ${A.bordDist.toFixed(0)} km`,{sticky:true}).addTo(gTop);
   legende.addTo(map);
   if(cadrer) map.fitBounds((env?env.getBounds():L.latLngBounds(trajs.map(T=>[T.fin[0],T.fin[1]]))).extend([P.la,P.lo]),{padding:[30,30]});
 

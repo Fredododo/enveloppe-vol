@@ -27,7 +27,10 @@ Résultat sur la carte :
 
 - **enveloppe** : contour de toutes les trajectoires, vu du décollage ;
 - **zone centrale** : même contour pour la moitié des scénarios la plus proche de la médiane ;
-- **trajectoire médiane** : position médiane des scénarios à la même fraction de leur vol ;
+- **trajectoire médiane** (une seule courbe en pointillé) : position médiane des scénarios à la même fraction de
+  leur vol ; au-delà du posé médian, elle est prolongée par le cap médian des scénarios qui vont plus loin, à chaque
+  distance, tant qu'il en reste au moins 10 %, puis tout droit dans la direction moyenne de la médiane (cap
+  décollage → posé médian) jusqu'au bord de l'enveloppe ; le tracé entier est lissé d'un seul tenant ;
 - points de posé et trajectoires, colorés selon le modèle, la hauteur, la vitesse ou l'heure de décollage.
 
 Limites : ni relief, ni plafond, ni espaces aériens, ni arrêt des thermiques.
