@@ -85,6 +85,10 @@ Prévisions [Open-Meteo](https://open-meteo.com/) (CC BY 4.0), lues par le navig
 latitude et 0,6° de longitude (environ 45 km). Seuls les points de grille traversés par les trajectoires sont
 demandés. Un niveau absent d'un modèle (ECMWF : 975, 950, 900 et 800 hPa) est interpolé entre les niveaux voisins.
 
+Les réponses d'Open-Meteo sont gardées 3 heures dans le navigateur (IndexedDB) : refaire un calcul, changer d'écran
+ou recharger la page ne redemande rien. « Relire les prévisions » vide ce cache. Si Open-Meteo refuse pour dépassement
+de sa limite par minute, la page attend 65 s et recommence (deux fois au plus).
+
 ## Couche limite
 
 Variable `boundary_layer_height` d'Open-Meteo (hauteur au-dessus du sol), prévue seulement par GFS et par ECMWF IFS

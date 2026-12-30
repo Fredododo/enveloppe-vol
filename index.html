@@ -225,6 +225,9 @@ td i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:
       <button type="button" class="btn primary" id="zGo">Lire le vent prévu</button>
       <div id="zStatus" role="status" class="hint">Au-dessus du décollage choisi, heure par heure, du lever au coucher du soleil.</div>
     </fieldset>
+
+    <div class="hint" id="cacheInfo">Prévisions gardées 3 h sur cet appareil.
+      <button type="button" id="cacheVider" style="font:inherit;color:inherit;background:none;border:0;padding:0;text-decoration:underline;cursor:pointer">Relire les prévisions</button></div>
   </form>
 
   <section id="res" hidden data-pour="env" style="display:grid;gap:14px">
@@ -473,14 +476,30 @@ async function openMeteo(lot, date, hourly, mods){
   const url="https://api.open-meteo.com/v1/forecast?latitude="+lot.map(([i])=>(i*DLA).toFixed(2)).join(",")
     +"&longitude="+lot.map(([,j])=>(j*DLO).toFixed(2)).join(",")+"&hourly="+hourly+"&models="+mods.join(",")
     +`&wind_speed_unit=kmh&timezone=GMT&start_date=${jour(date,-1)}&end_date=${jour(date,1)}`;
-  const r=await fetch(url); appels++;
-  if(!r.ok){
+  const garde=await cacheOp("readonly",s=>s.get(url));
+  if(garde&&Date.now()-garde.t<CACHE_H*36e5) return garde.d;
+  for(let essai=0;;essai++){
+    const r=await fetch(url); appels++;
+    if(r.ok){ let d=await r.json(); d=Array.isArray(d)?d:[d]; cacheOp("readwrite",s=>s.put({t:Date.now(),d},url)); return d; }
     let raison=""; try{ raison=(await r.json()).reason||""; }catch(e){}
-    throw new Error(r.status===429?"Open-Meteo : trop de requêtes, réessayer dans une minute."
-      :`Open-Meteo a refusé la requête (${r.status})${raison?" : "+raison:""}`);
+    if(r.status!==429) throw new Error(`Open-Meteo a refusé la requête (${r.status})${raison?" : "+raison:""}`);
+    // Limite par minute : on attend et on recommence. Limite par heure ou par jour : inutile d'attendre.
+    if(essai>=2||/hour|dai/i.test(raison)) throw new Error("Open-Meteo : trop de requêtes"+(/hour/i.test(raison)?" pour cette heure.":/dai/i.test(raison)?" pour aujourd'hui.":", réessayer dans quelques minutes."));
+    const v=document.querySelector('.vues [aria-selected="true"]'), st=$({zone:"zStatus",pot:"pStatus"}[v&&v.dataset.vue]||"status");
+    for(let s=65;s>0;s--){ st.textContent=`Open-Meteo demande de patienter : nouvel essai dans ${s} s…`; await new Promise(f=>setTimeout(f,1000)); }
+    st.textContent="Nouvel essai…";
   }
-  const d=await r.json(); return Array.isArray(d)?d:[d];
 }
+// Reponses d'Open-Meteo gardees dans le navigateur (IndexedDB), par adresse de requete, pendant CACHE_H heures.
+// Sans IndexedDB (navigation privee...), tout fonctionne comme sans cache.
+const CACHE_H=3; let cacheBdd=null;
+function cacheOp(mode,f){
+  cacheBdd=cacheBdd||new Promise(res=>{ try{ const q=indexedDB.open("enveloppe-meteo",1);
+    q.onupgradeneeded=()=>q.result.createObjectStore("rep"); q.onsuccess=()=>res(q.result); q.onerror=q.onblocked=()=>res(null); }catch(e){ res(null); } });
+  return cacheBdd.then(db=>db?new Promise(res=>{ try{ const tx=db.transaction("rep",mode), q=f(tx.objectStore("rep"));
+    tx.oncomplete=()=>res(q.result); tx.onerror=tx.onabort=()=>res(undefined); }catch(e){ res(undefined); } }):undefined);
+}
+cacheOp("readwrite",s=>{ const q=s.openCursor(); q.onsuccess=()=>{ const c=q.result; if(c){ if(Date.now()-c.value.t>CACHE_H*36e5) c.delete(); c.continue(); } }; return q; });
 // Couche limite : seuls GFS et ECMWF IFS (haute resolution) la prevoient. Hauteur en m au-dessus du sol.
 const BLH_MODS=["gfs_seamless","ecmwf_ifs"];
 async function chargerNoeuds(date, noeuds, mods, nivs){
@@ -1009,6 +1028,9 @@ function potDetail(){
 const potZoom=()=>$("map").classList.toggle("petit",map.getZoom()<6);      // chiffres masques quand les mailles sont trop petites
 map.on("zoomend",potZoom); potZoom();
 $("pGo").addEventListener("click",potLire);
+$("cacheVider").addEventListener("click",async()=>{ await cacheOp("readwrite",s=>s.clear()); vent.clear();
+  const v=document.querySelector('.vues [aria-selected="true"]').dataset.vue;
+  if(v==="pot") potLire(); else if(v==="zone") zoneLire(); else $("go").click(); });
 for(const id of ["pMes","pRend"]) $(id).addEventListener("change",()=>{ potDessiner(); sauver(); });
 $("seuil").addEventListener("input",()=>potDessiner());
 $("date").addEventListener("change",()=>{ if(pot&&pot.date!==$("date").value){ pot=null; potSel=null; gPot.clearLayers(); $("pDetail").innerHTML=""; $("pLeg").innerHTML="";
