@@ -61,9 +61,19 @@ input:focus-visible,select:focus-visible,button:focus-visible{outline:2px solid 
 .checks label{display:inline-flex;align-items:center;gap:5px;border:1px solid var(--line);border-radius:4px;padding:4px 8px;cursor:pointer;font-size:13px;background:var(--paper)}
 .checks label:has(input:checked){border-color:var(--navy);box-shadow:inset 0 0 0 1px var(--navy)}
 .checks input{margin:0}
+.checks label.retard{opacity:.55;border-style:dashed}
+.checks label.retard small[data-deco]{text-decoration:line-through}
+.checks small.tard:empty{display:none}
 .checks small{color:var(--muted);font-family:var(--f-data);font-size:11px}
 #status{font:12px/1.4 var(--f-data);color:var(--muted);border:1px solid var(--line);border-radius:4px;padding:6px 8px;white-space:pre-line}
 #status.err{color:var(--warn);border-color:var(--warn)}
+#plafond{border:1px solid var(--line);border-radius:4px;padding:6px 8px;background:var(--paper);margin:6px 0}
+#plafond[hidden]{display:none}
+#plafond>span{display:block;font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.06em;margin-bottom:4px}
+#plafond div{display:grid;grid-template-columns:1fr 1fr 1fr 1fr;gap:6px}
+#plafond p{margin:0}
+#plafond b{display:block;font:500 17px var(--f-data)}
+#plafond small{font-size:11px;color:var(--muted)}
 .kpis{display:grid;grid-template-columns:1fr 1fr;gap:6px}
 .kpi{border:1px solid var(--line);border-radius:4px;padding:6px 8px;background:var(--paper)}
 .kpi b{display:block;font:500 17px var(--f-data)}
@@ -145,6 +155,7 @@ td i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:
         <label class="f" data-pour="env">Couche limite mini au décollage (m sol)
           <input id="seuil" type="text" inputmode="numeric" value="600"></label>
       </div>
+      <div id="plafond" data-pour="env" hidden></div>
       <div class="row" data-pour="env">
         <label class="f">Fin de vol
           <select id="fin">
@@ -345,7 +356,24 @@ function majPoint(){
   const la=num("lat"), lo=num("lon"); if(la==null||lo==null) return;
   deco.setLatLng([la,lo]); majSoleil(); sauver();
 }
-function majSoleil(){
+// La case du plafond ne vaut que pour le decollage, le jour et le seuil du dernier calcul.
+const clePlafond=()=>[$("date").value,$("lat").value,$("lon").value,$("seuil").value].join("|");
+// Cases de decollage retardees par le seuil (grisees) : heure cochee anterieure a l'heure ou le seuil est atteint.
+let retards=null;
+function majRetards(){
+  const ok=retards&&$("plafond").dataset.cle&&$("plafond").dataset.cle===clePlafond();
+  document.querySelectorAll("[data-deco]").forEach(e=>{
+    const lab=e.closest("label"); let n=lab.querySelector(".tard"); if(!n){ n=document.createElement("small"); n.className="tard"; lab.appendChild(n); }
+    lab.classList.remove("retard"); n.textContent=""; if(!ok) return;
+    const t0=retards.tSr+ +e.dataset.deco, eff=retards.des.filter(d=>d!=null).map(d=>Math.max(d,t0)), h=t=>hm(new Date(retards.base+t*36e5));
+    if(!eff.length){ lab.classList.add("retard"); n.textContent="seuil non atteint"; return; }
+    const a=Math.min(...eff), b=Math.max(...eff); if(b<=t0+1e-9) return;
+    if(a>t0+1e-9) lab.classList.add("retard");                     // retarde pour tous les modeles
+    n.textContent=`→ ${h(a)}${h(b)!==h(a)?"–"+h(b):""}`;
+  });
+}
+function majPlafond(){ majRetards(); $("plafond").hidden=!$("plafond").dataset.cle||$("plafond").dataset.cle!==clePlafond()||$("map").hidden; }
+function majSoleil(){ majPlafond();
   const la=num("lat"), lo=num("lon"), d=$("date").value; if(la==null||lo==null||!d) return;
   const [sr,ss]=sunTimes(d,la,lo);
   $("sunHint").textContent=`Lever ${hm(sr)} · coucher ${hm(ss)} (heure de cet appareil) · fin de vol ${hm(new Date(+ss-$("fin").value*36e5))}`;
@@ -689,13 +717,18 @@ async function calculer(){
       ?`La couche limite n'atteint pas ${P.seuil} m au-dessus du décollage avant la fin de vol : aucun vol calculé.`
       :"Aucun modèle n'a de prévision de vent pour ce jour (échéance trop lointaine ou jour trop ancien).");
     // Couche limite au-dessus du decollage, par modele : heure ou le seuil est atteint, maximum de la journee
-    const hCL=[], vide=new Map(), tSr=(+sr-base)/36e5;
+    const hCL=[], hPl=[], desM=[], vide=new Map(), tSr=(+sr-base)/36e5;
     for(const m of mods){
       let des=null, max=-1;
       for(let t=tSr;t<=t1;t+=PAS){ const c=coucheA(P.date,m,P.la,P.lo,t,vide); if(!c||Number.isNaN(c.h)) continue;
         if(des==null&&c.h>=P.seuil) des=t; if(c.h>max) max=c.h; }
+      if(max>=0) desM.push(des);
+      if(max>=0) hPl.push(`<p><b>${des==null?"—":hm(new Date(base+des*36e5))}</b><small>${esc(MOD.find(x=>x.id===m).n)}</small></p>`);
       if(max>=0) hCL.push(`${MOD.find(x=>x.id===m).n} : ${des==null?`reste sous ${P.seuil} m`:P.seuil>0?`${P.seuil} m dès ${hm(new Date(base+des*36e5))}`:"sans seuil"}, maxi ${Math.round(max/10)*10} m`);
     }
+    // Case sous le seuil : heure ou la couche limite atteint le seuil au-dessus du decollage, par modele
+    $("plafond").innerHTML=`<span>Couche limite de ${P.seuil} m atteinte à</span><div>${hPl.join("")}</div>`;
+    $("plafond").dataset.cle=hPl.length&&P.seuil>0?clePlafond():""; retards={des:desM,tSr,base}; majPlafond(); $("plafond").hidden=!$("plafond").dataset.cle;
     $("blhHint").textContent=hCL.length?"Couche limite au-dessus du décollage (m sol), du lever à la fin de vol :\n"+hCL.join("\n"):"";
     resultat={P,trajs,A:analyser(trajs,P),vides,scs:scs.length,sr,base};
     dessiner(true);
@@ -873,7 +906,7 @@ $("zTabMod").addEventListener("click",e=>{ const r=e.target.closest("[data-m]");
 /* ---------- Ecrans : enveloppe de vol (carte) ou zone d'attaque (schema) ---------- */
 function setVue(v){
   document.querySelectorAll(".vues button").forEach(b=>b.setAttribute("aria-selected",b.dataset.vue===v));
-  document.querySelectorAll("[data-pour]").forEach(e=>{ e.hidden=e.dataset.pour!==v||(e.id==="res"&&!resultat); });
+  document.querySelectorAll("[data-pour]").forEach(e=>{ e.hidden=e.dataset.pour!==v||(e.id==="res"&&!resultat)||(e.id==="plafond"&&e.dataset.cle!==clePlafond()); });
   $("map").hidden=v!=="env"; $("zone").hidden=v!=="zone";
   if(v==="env") map.invalidateSize(); else if(!zone) zoneLire();
 }
@@ -894,7 +927,7 @@ function relire(){ try{ const o=JSON.parse(localStorage.getItem("enveloppe")||"n
 relire(); majClear(); majPoint();
 { const la=num("lat"), lo=num("lon"); if(la!=null&&lo!=null) map.setView([la,lo],8); }
 $("lat").addEventListener("change",majPoint); $("lon").addEventListener("change",majPoint);
-$("date").addEventListener("change",majSoleil); $("fin").addEventListener("change",()=>{ majSoleil(); sauver(); });
+$("seuil").addEventListener("input",majPlafond); $("date").addEventListener("change",majSoleil); $("fin").addEventListener("change",()=>{ majSoleil(); sauver(); });
 $("form").addEventListener("change",sauver);
 $("form").addEventListener("submit",e=>{ e.preventDefault(); calculer(); });
 $("couleur").addEventListener("change",()=>{ sauver(); dessiner(false); });
