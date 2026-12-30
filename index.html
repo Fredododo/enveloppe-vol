@@ -64,7 +64,7 @@ input:focus-visible,select:focus-visible,button:focus-visible{outline:2px solid 
 .checks small{color:var(--muted);font-family:var(--f-data);font-size:11px}
 #status{font:12px/1.4 var(--f-data);color:var(--muted);border:1px solid var(--line);border-radius:4px;padding:6px 8px;white-space:pre-line}
 #status.err{color:var(--warn);border-color:var(--warn)}
-.kpis{display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px}
+.kpis{display:grid;grid-template-columns:1fr 1fr;gap:6px}
 .kpi{border:1px solid var(--line);border-radius:4px;padding:6px 8px;background:var(--paper)}
 .kpi b{display:block;font:500 17px var(--f-data)}
 .kpi span{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.06em}
@@ -736,19 +736,19 @@ function dessiner(cadrer){
   const trace=A.med.concat(A.suite.slice(1),A.droit.slice(1));     // mediane et prolongements : une seule courbe
   if(trace.length>1) L.polyline(trace,{color:"#fff",weight:7,opacity:.8,interactive:false}).addTo(gTop),
     L.polyline(trace,{color:getComputedStyle(document.documentElement).getPropertyValue("--magenta").trim()||"#b0186a",weight:4,dashArray:"6 8"})
-      .bindTooltip(`Trajectoire médiane : posé à ${A.medDist.toFixed(0)} km, cap ${A.capMed.toFixed(0)}°<br>prolongée par l'axe des scénarios plus longs jusqu'à ${A.maxDist.toFixed(0)} km (tant qu'il en reste 10 %),<br>puis tout droit jusqu'au bord de l'enveloppe, à ${A.bordDist.toFixed(0)} km`,{sticky:true}).addTo(gTop);
+      .bindTooltip(`Trajectoire médiane, cap ${A.capMed.toFixed(0)}°<br>prolongée par l'axe des scénarios plus longs jusqu'à ${A.maxDist.toFixed(0)} km (tant qu'il en reste 10 %),<br>puis tout droit jusqu'au bord de l'enveloppe, à ${A.bordDist.toFixed(0)} km`,{sticky:true}).addTo(gTop);
   legende.addTo(map);
   if(cadrer) map.fitBounds((env?env.getBounds():L.latLngBounds(trajs.map(T=>[T.fin[0],T.fin[1]]))).extend([P.la,P.lo]),{padding:[30,30]});
 
   // Panneau : chiffres et tableau par valeur du critere de couleur
   const q=x=>quantile(A.dists,x).toFixed(0);
-  $("kpis").innerHTML=`<div class="kpi"><b>${q(0)}</b><span>km mini</span></div><div class="kpi"><b>${q(.5)}</b><span>km médiane</span></div><div class="kpi"><b>${q(1)}</b><span>km maxi</span></div>`;
+  $("kpis").innerHTML=`<div class="kpi"><b>${q(0)}</b><span>km mini</span></div><div class="kpi"><b>${q(1)}</b><span>km maxi</span></div>`;
   $("secteur").textContent=A.sect?`Secteur équivalent pour Secteur VFR : axe ${A.sect.axe}°, ouverture ${A.sect.ouv}°, rayon ${A.sect.rayon} km.`:"Trajectoires de moins de 10 km : pas de secteur.";
   const lignes=f.vals().map(v=>{ const g=trajs.filter(T=>T[k]===v); if(!g.length) return "";
     const ds=g.map(T=>T.dist).sort((a,b)=>a-b);
     const cx=g.reduce((s,T)=>s+Math.sin(T.cap*D2R),0), cy=g.reduce((s,T)=>s+Math.cos(T.cap*D2R),0);
-    return `<tr><td><i style="background:${de(v)}"></i>${esc(f.lab(v))}</td><td>${ds[0].toFixed(0)}</td><td>${quantile(ds,.5).toFixed(0)}</td><td>${ds[ds.length-1].toFixed(0)}</td><td>${((Math.atan2(cx,cy)/D2R+360)%360).toFixed(0)}°</td></tr>`; }).join("");
-  $("tab").innerHTML=`<tr><th>${f.t}</th><th>mini</th><th>médiane</th><th>maxi</th><th>cap</th></tr>${lignes}`;
+    return `<tr><td><i style="background:${de(v)}"></i>${esc(f.lab(v))}</td><td>${ds[0].toFixed(0)}</td><td>${ds[ds.length-1].toFixed(0)}</td><td>${((Math.atan2(cx,cy)/D2R+360)%360).toFixed(0)}°</td></tr>`; }).join("");
+  $("tab").innerHTML=`<tr><th>${f.t}</th><th>mini</th><th>maxi</th><th>cap</th></tr>${lignes}`;
   $("res").hidden=false;
 }
 
