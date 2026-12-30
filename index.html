@@ -74,6 +74,11 @@ input:focus-visible,select:focus-visible,button:focus-visible{outline:2px solid 
 #plafond p{margin:0}
 #plafond b{display:block;font:500 17px var(--f-data)}
 #plafond small{font-size:11px;color:var(--muted)}
+.pleg{display:flex;flex-wrap:wrap;gap:2px;font:11px var(--f-data)}
+.pleg span{flex:1 1 0;text-align:center;padding:3px 2px;border-radius:2px;color:#111;white-space:nowrap}
+.potlab{font:600 10px var(--f-data);color:#111;text-align:center;text-shadow:0 0 2px #fff,0 0 2px #fff;white-space:nowrap;pointer-events:none}
+#map.petit .potlab{display:none}
+#pDetail table td.non{color:var(--muted)}
 .kpis{display:grid;grid-template-columns:1fr 1fr;gap:6px}
 .kpi{border:1px solid var(--line);border-radius:4px;padding:6px 8px;background:var(--paper)}
 .kpi b{display:block;font:500 17px var(--f-data)}
@@ -91,8 +96,8 @@ td i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:
 .maplegend{background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:4px;padding:6px 9px;font-size:12px;display:grid;gap:3px;box-shadow:0 1px 4px rgba(0,0,0,.25)}
 .maplegend i{display:inline-block;width:18px;height:0;border-top:3px solid;margin-right:6px;vertical-align:middle}
 .maplegend i.fill{height:10px;border:1px solid;opacity:.8}
-.vues{display:grid;grid-template-columns:1fr 1fr;gap:4px;border-bottom:1px solid var(--line);padding-bottom:6px}
-.vues button{font:600 14px var(--f-ui);color:var(--muted);background:none;border:0;border-bottom:3px solid transparent;padding:6px 4px;cursor:pointer}
+.vues{display:grid;grid-template-columns:1fr 1fr 1fr;gap:4px;border-bottom:1px solid var(--line);padding-bottom:6px}
+.vues button{font:600 13px var(--f-ui);color:var(--muted);background:none;border:0;border-bottom:3px solid transparent;padding:6px 4px;cursor:pointer}
 .vues button:hover{color:var(--ink)}
 .vues button[aria-selected="true"]{color:var(--ink);border-bottom-color:var(--magenta)}
 #zone{flex:1 1 auto;height:100%;min-width:0;overflow-y:auto;padding:16px 20px 32px}
@@ -127,10 +132,11 @@ td i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:
   <nav class="vues" role="tablist" aria-label="Écran">
     <button type="button" role="tab" data-vue="env" aria-selected="true">Enveloppe de vol</button>
     <button type="button" role="tab" data-vue="zone" aria-selected="false">Zone d'attaque</button>
+    <button type="button" role="tab" data-vue="pot" aria-selected="false">Potentiel</button>
   </nav>
 
   <form id="form" autocomplete="off" style="display:grid;gap:14px">
-    <fieldset>
+    <fieldset data-pour="env zone">
       <legend>Décollage</legend>
       <label class="f">Site (nom, commune ou code postal)
         <span class="sitebox">
@@ -152,7 +158,7 @@ td i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:
       <legend>Journée</legend>
       <div class="row">
         <label class="f">Jour <input id="date" type="date"></label>
-        <label class="f" data-pour="env">Couche limite mini au décollage (m sol)
+        <label class="f" data-pour="env pot">Couche limite mini au décollage (m sol)
           <input id="seuil" type="text" inputmode="numeric" value="600"></label>
       </div>
       <div id="plafond" data-pour="env" hidden></div>
@@ -189,6 +195,27 @@ td i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:
 
     <button type="submit" class="btn primary" id="go" data-pour="env">Calculer l'enveloppe</button>
     <div id="status" role="status" data-pour="env">Choisir un site et un jour, puis calculer.</div>
+
+    <fieldset data-pour="pot" hidden>
+      <legend>Potentiel de vol sur la France</legend>
+      <div class="row">
+        <label class="f">Afficher
+          <select id="pMes"><option value="km" selected>distance (km)</option><option value="w">montée maxi (m/s)</option><option value="p">plafond maxi (m sol)</option></select></label>
+        <label class="f">Rendement en vol
+          <select id="pRend"><option value="0.4">40 %</option><option value="0.5" selected>50 %</option><option value="0.6">60 %</option><option value="0.7">70 %</option></select></label>
+      </div>
+      <button type="button" class="btn primary" id="pGo">Calculer le potentiel</button>
+      <div id="pStatus" role="status" class="hint">Carte du jour choisi, calculée avec le modèle GFS.</div>
+      <div id="pLeg" class="pleg"></div>
+      <div id="pDetail"></div>
+      <div class="hint">Par maille d'environ 45 km et par heure (modèle GFS) : <b>montée</b> = vitesse convective w* (hauteur de couche
+        limite et flux de chaleur du sol) moins 1,1 m/s de chute en spirale ; <b>base des cumulus</b> = 125 m par degré d'écart entre
+        température et point de rosée ; <b>plafond</b> = base des cumulus, ou sommet de la couche limite en thermique bleu.
+        Heure volable : montée d'au moins 0,5 m/s, plafond au-dessus du mini, moins de 0,3 mm de pluie, vent de 30 km/h au plus au sol et de 40 km/h au plus en altitude.
+        <b>Distance</b> = sur la plus longue suite d'heures volables, vent moyen (925 et 850 hPa) plus avance dans la masse d'air
+        (finesse 9 à 38 km/h entre deux thermiques, multipliée par le rendement, réduite sous 1500 m de plafond).
+        Estimation non calée sur des vols réels. Cliquer une maille pour le détail heure par heure ; zoomer pour lire les chiffres.</div>
+    </fieldset>
 
     <fieldset data-pour="zone" hidden>
       <legend>Ombre du nuage : bord à attaquer</legend>
@@ -372,7 +399,7 @@ function majRetards(){
     n.textContent=`→ ${h(a)}${h(b)!==h(a)?"–"+h(b):""}`;
   });
 }
-function majPlafond(){ majRetards(); $("plafond").hidden=!$("plafond").dataset.cle||$("plafond").dataset.cle!==clePlafond()||$("map").hidden; }
+function majPlafond(){ majRetards(); $("plafond").hidden=!$("plafond").dataset.cle||$("plafond").dataset.cle!==clePlafond()||document.querySelector('.vues [data-vue="env"]').getAttribute("aria-selected")!=="true"; }
 function majSoleil(){ majPlafond();
   const la=num("lat"), lo=num("lon"), d=$("date").value; if(la==null||lo==null||!d) return;
   const [sr,ss]=sunTimes(d,la,lo);
@@ -903,17 +930,105 @@ $("zMod").addEventListener("change",()=>{ sauver(); zoneDessiner(); });
 $("zTabJour").addEventListener("click",e=>{ const r=e.target.closest("[data-t]"); if(r){ $("zHeure").value=r.dataset.t; zoneDessiner(); } });
 $("zTabMod").addEventListener("click",e=>{ const r=e.target.closest("[data-m]"); if(r){ $("zMod").value=r.dataset.m; sauver(); zoneDessiner(); } });
 
+/* ---------- Ecran Potentiel : carte de France du potentiel de vol ---------- */
+// Seul GFS prevoit a la fois la hauteur de couche limite et le flux de chaleur sensible (positif vers le haut).
+// Montee = w* - chute en spirale, avec w* = (g/T x hauteur de couche limite x flux / (rho.cp))^(1/3) (Deardorff).
+// Base des cumulus = 125 m par degre d'ecart temperature - point de rosee a 2 m ; plafond = min(base, couche limite).
+const FR=[[-4.9,48.6],[-3.2,49.0],[-1.5,48.8],[-2.0,49.8],[0.0,49.8],[1.5,51.1],[2.7,51.2],[4.3,50.1],[5.9,49.6],[8.3,49.0],[7.7,47.5],[6.0,46.2],
+  [7.1,45.8],[7.2,44.9],[7.8,43.7],[6.2,42.9],[4.5,43.2],[3.2,43.0],[3.3,42.3],[1.7,42.4],[-1.9,43.3],[-1.4,45.5],[-2.5,47.1],[-4.7,47.7]];   // contour grossier (lon, lat)
+const dansFR=(lo,la)=>{ let d=false; for(let a=0,b=FR.length-1;a<FR.length;b=a++){ const [x1,y1]=FR[a],[x2,y2]=FR[b];
+  if((y1>la)!==(y2>la)&&lo<(x2-x1)*(la-y1)/(y2-y1)+x1) d=!d; } return d; };
+const P_VARS="boundary_layer_height,sensible_heat_flux,temperature_2m,dew_point_2m,precipitation,wind_speed_10m,wind_speed_925hPa,wind_direction_925hPa,wind_speed_850hPa,wind_direction_850hPa";
+const P_ECH={km:{s:[25,50,100,150,200,300],u:"km",d:0},w:{s:[.5,1,1.5,2,2.5,3],u:"m/s",d:1},p:{s:[600,900,1200,1500,2000,2500],u:"m",d:0}};
+const P_COUL=["#d0d4d9","#9ecae1","#4f9bd3","#4db06a","#f2d43a","#f59331","#e0453c"];
+const CHUTE=1.1, V_TRANS=38, CHUTE_TRANS=1.17;            // m/s en spirale ; km/h et m/s en transition (finesse 9)
+const gPot=L.layerGroup(); let pot=null, potSel=null;
+const potDire=(t,err)=>{ $("pStatus").textContent=t; $("pStatus").style.color=err?"var(--warn)":""; };
+async function potLire(){
+  const date=$("date").value; if(!date) return potDire("Choisir un jour.",true);
+  $("pGo").disabled=true;
+  try{
+    const lot=[]; for(let i=Math.ceil(42.2/DLA);i*DLA<=51.2;i++) for(let j=Math.ceil(-5/DLO);j*DLO<=8.4;j++) if(dansFR(j*DLO,i*DLA)) lot.push([i,j]);
+    const nodes=[];
+    for(let k=0;k<lot.length;k+=100){
+      potDire(`Prévisions GFS : ${Math.min(k+100,lot.length)} / ${lot.length} mailles…`);
+      const part=lot.slice(k,k+100), d=await openMeteo(part,date,P_VARS,["gfs_seamless"]);
+      d.forEach((r,n)=>nodes.push({la:part[n][0]*DLA,lo:part[n][1]*DLO,h:r.hourly}));
+    }
+    if(!nodes.some(n=>n.h.boundary_layer_height.slice(24,48).some(v=>v!=null)&&n.h.sensible_heat_flux.slice(24,48).some(v=>v!=null)))
+      throw new Error("GFS n'a pas de prévision de couche limite et de flux pour ce jour (échéance trop lointaine ou jour trop ancien).");
+    pot={date,nodes}; potSel=null; potDessiner(true);
+  }catch(e){ gPot.clearLayers(); pot=null; $("pDetail").innerHTML=""; potDire(e.message,true); }
+  finally{ $("pGo").disabled=false; }
+}
+// Une maille : heure par heure (index k = heure UTC du jour), puis la plus longue suite d'heures volables.
+function potMaille(n,seuil,rend){
+  const H=n.h, hs=[];
+  for(let k=24;k<48;k++){
+    const blh=H.boundary_layer_height[k], q=H.sensible_heat_flux[k], t=H.temperature_2m[k], td=H.dew_point_2m[k];
+    if(blh==null||q==null||t==null||td==null){ hs.push(null); continue; }
+    const w=Math.max(0,(q>0&&blh>0?Math.cbrt(9.81/(t+273.15)*blh*q/1200):0)-CHUTE), base=Math.max(0,125*(t-td)), cum=base<blh, pl=Math.min(blh,base);
+    let x=0,y=0,nb=0; for(const p of [925,850]){ const v=H[`wind_speed_${p}hPa`][k], d=H[`wind_direction_${p}hPa`][k];
+      if(v!=null&&d!=null){ x+=v*Math.sin(d*D2R); y+=v*Math.cos(d*D2R); nb++; } }
+    const vent=nb?Math.hypot(x,y)/nb:0, dir=nb?(Math.atan2(x,y)/D2R+360)%360:null, pluie=H.precipitation[k]||0, sol=H.wind_speed_10m[k]||0;
+    const non=pluie>=.3?"pluie":sol>30?"vent au sol":vent>40?"vent fort":w<.5?"montée faible":pl<seuil?"plafond bas":"";
+    const air=non?0:rend*V_TRANS/(1+CHUTE_TRANS/w)*Math.min(1,Math.max(.5,pl/1500));
+    hs.push({k:k-24,w,pl,cum,vent,dir,non,air,v:non?0:air+vent});
+  }
+  let km=0,a=-1,b=-1,cur=0,deb=-1;
+  hs.forEach((h,i)=>{ if(h&&!h.non){ if(deb<0){ deb=i; cur=0; } cur+=h.v; if(cur>km){ km=cur; a=deb; b=i; } } else deb=-1; });
+  const bons=hs.filter(h=>h&&h.w>=.5);
+  return {hs,km,a,b,w:Math.max(0,...hs.filter(Boolean).map(h=>h.w)),p:bons.length?Math.max(...bons.map(h=>h.pl)):0};
+}
+const potHeure=(k)=>hm(new Date(Date.parse(pot.date+"T00:00:00Z")+k*36e5));
+function potDessiner(cadrer){
+  if(!pot) return;
+  const mes=$("pMes").value, ech=P_ECH[mes], seuil=Math.max(0,num("seuil")||0), rend=+$("pRend").value;
+  const coul=v=>P_COUL[ech.s.filter(x=>v>=x).length], fmt=v=>mes==="p"?String(Math.round(v/50)*50):v.toFixed(ech.d);
+  gPot.clearLayers(); let maxi=0, ou=null;
+  pot.nodes.forEach((n,i)=>{
+    const r=n.r=potMaille(n,seuil,rend), v=r[mes]; if(r.km>maxi){ maxi=r.km; ou=n; }
+    const info=`<b>${r.km.toFixed(0)} km</b>${r.a>=0?` · ${potHeure(r.a)}–${potHeure(r.b+1)}`:" · pas de vol"}<br>montée maxi ${r.w.toFixed(1)} m/s · plafond maxi ${Math.round(r.p/50)*50} m`;
+    L.rectangle([[n.la-DLA/2,n.lo-DLO/2],[n.la+DLA/2,n.lo+DLO/2]],{stroke:i===potSel,color:"#111",weight:2,fillColor:coul(v),fillOpacity:.6})
+      .bindTooltip(info,{sticky:true}).on("click",()=>{ potSel=i; potDessiner(); }).addTo(gPot);
+    if(v>0) L.marker([n.la,n.lo],{interactive:false,icon:L.divIcon({className:"potlab",html:fmt(v),iconSize:[36,12],iconAnchor:[18,6]})}).addTo(gPot);
+  });
+  $("pLeg").innerHTML=P_COUL.map((c,i)=>`<span style="background:${c}">${i?"≥ "+ech.s[i-1]:"0"}</span>`).join("")+`<span style="flex:0 0 auto;color:inherit">${ech.u}</span>`;
+  potDire(`${pot.nodes.length} mailles, modèle GFS. Distance maxi : ${maxi.toFixed(0)} km${ou?` (vers ${ou.la.toFixed(1)}° N, ${Math.abs(ou.lo).toFixed(1)}° ${ou.lo<0?"O":"E"})`:""}.`);
+  potDetail();
+  if(cadrer) map.fitBounds([[42.2,-5],[51.2,8.4]]);
+}
+function potDetail(){
+  const n=potSel==null?null:pot.nodes[potSel]; if(!n){ $("pDetail").innerHTML=""; return; }
+  const r=n.r, lignes=r.hs.filter(h=>h&&(h.w>0||!h.non)).map(h=>`<tr><td>${potHeure(h.k)}</td><td>${h.w.toFixed(1)}</td><td>${Math.round(h.pl/50)*50} ${h.cum?"cu":"bleu"}</td>`
+    +`<td>${h.vent.toFixed(0)}${h.dir==null?"":" · "+String(Math.round(h.dir)).padStart(3,"0")+"°"}</td><td${h.non?' class="non"':""}>${h.non||h.v.toFixed(0)}</td></tr>`).join("");
+  $("pDetail").innerHTML=`<div class="hint"><b>Maille ${n.la.toFixed(1)}° N, ${Math.abs(n.lo).toFixed(1)}° ${n.lo<0?"O":"E"}</b> : ${r.km.toFixed(0)} km`
+    +`${r.a>=0?` de ${potHeure(r.a)} à ${potHeure(r.b+1)}`:" (pas d'heure volable)"}</div>`
+    +(lignes?`<table><tr><th>Heure</th><th>montée m/s</th><th>plafond m</th><th>vent km/h · de</th><th>avance km/h</th></tr>${lignes}</table>`:"");
+}
+const potZoom=()=>$("map").classList.toggle("petit",map.getZoom()<6);      // chiffres masques quand les mailles sont trop petites
+map.on("zoomend",potZoom); potZoom();
+$("pGo").addEventListener("click",potLire);
+for(const id of ["pMes","pRend"]) $(id).addEventListener("change",()=>{ potDessiner(); sauver(); });
+$("seuil").addEventListener("input",()=>potDessiner());
+$("date").addEventListener("change",()=>{ if(pot&&pot.date!==$("date").value){ pot=null; potSel=null; gPot.clearLayers(); $("pDetail").innerHTML=""; $("pLeg").innerHTML="";
+  potDire("Jour modifié : recalculer le potentiel."); } });
+
 /* ---------- Ecrans : enveloppe de vol (carte) ou zone d'attaque (schema) ---------- */
 function setVue(v){
   document.querySelectorAll(".vues button").forEach(b=>b.setAttribute("aria-selected",b.dataset.vue===v));
-  document.querySelectorAll("[data-pour]").forEach(e=>{ e.hidden=e.dataset.pour!==v||(e.id==="res"&&!resultat)||(e.id==="plafond"&&e.dataset.cle!==clePlafond()); });
-  $("map").hidden=v!=="env"; $("zone").hidden=v!=="zone";
-  if(v==="env") map.invalidateSize(); else if(!zone) zoneLire();
+  document.querySelectorAll("[data-pour]").forEach(e=>{ e.hidden=!e.dataset.pour.split(" ").includes(v)||(e.id==="res"&&!resultat)||(e.id==="plafond"&&e.dataset.cle!==clePlafond()); });
+  $("map").hidden=v==="zone"; $("zone").hidden=v!=="zone";
+  if(v==="zone"){ if(!zone) zoneLire(); return; }
+  const env=v==="env";                                   // la carte sert aux deux ecrans : enveloppe ou potentiel
+  for(const g of [gFond,gTraj,gPose,gTop,deco]) env?g.addTo(map):g.remove();
+  if(env){ gPot.remove(); if(resultat) legende.addTo(map); } else { legende.remove(); gPot.addTo(map); }
+  map.invalidateSize(); if(!env&&!pot) potLire();
 }
 document.querySelector(".vues").addEventListener("click",e=>{ const b=e.target.closest("[data-vue]"); if(b) setVue(b.dataset.vue); });
 
 /* ---------- Parametres memorises ---------- */
-const CHAMPS=["site","lat","lon","fin","seuil","couleur","voir","zMod"], CASES=["cDeco","cVit","cNiv","cMod"];
+const CHAMPS=["site","lat","lon","fin","seuil","couleur","voir","zMod","pMes","pRend"], CASES=["cDeco","cVit","cNiv","cMod"];
 function sauver(){ try{ localStorage.setItem("enveloppe",JSON.stringify({...Object.fromEntries(CHAMPS.map(k=>[k,$(k).value])),
   ...Object.fromEntries(CASES.map(k=>[k,picked(k)]))})); }catch(e){} }
 function relire(){ try{ const o=JSON.parse(localStorage.getItem("enveloppe")||"null"); if(!o) return;

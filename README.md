@@ -47,6 +47,30 @@ Second écran de la page : quel bord de l'ombre d'un nuage attaquer pour y cherc
 - Dessin dans le repère du pilote, dos au vent du nuage (12 h = sens où va le nuage), avec le nord indiqué ; le
   résultat est donné en heure d'horloge et en cap géographique.
 
+## Écran « Potentiel »
+
+Troisième écran : carte de France du potentiel de vol pour le jour choisi, par maille d'environ 45 km (0,4° × 0,6°),
+calculée avec le modèle GFS, le seul à fournir à la fois la hauteur de couche limite et le flux de chaleur du sol.
+Environ 300 mailles sont lues à chaque calcul.
+
+Heure par heure et par maille :
+
+- **montée** : vitesse convective w* = (g/T × hauteur de couche limite × flux de chaleur sensible / 1200)^(1/3),
+  moins 1,1 m/s de chute en spirale ;
+- **base des cumulus** : 125 m par degré d'écart entre la température et le point de rosée à 2 m ;
+- **plafond** : la base des cumulus si elle est sous le sommet de la couche limite, sinon ce sommet (thermique bleu) ;
+- **heure volable** : montée d'au moins 0,5 m/s, plafond au-dessus du mini saisi, moins de 0,3 mm de pluie, vent de
+  30 km/h au plus au sol et de 40 km/h au plus en altitude ;
+- **avance** : vent moyen à 925 et 850 hPa, plus l'avance dans la masse d'air = 38 km/h / (1 + 1,17 / montée)
+  (transitions à finesse 9), multipliée par le rendement choisi (50 % par défaut) et réduite sous 1500 m de plafond.
+
+La **distance** d'une maille est la somme des avances sur sa plus longue suite d'heures volables, avec le vent de la
+maille toute la journée (pas de suivi de trajectoire, contrairement à l'écran Enveloppe). La carte peut aussi
+afficher la montée maximale ou le plafond maximal. Un clic sur une maille donne le détail heure par heure.
+
+Estimation non calée sur des vols réels : elle sert à comparer des régions et des journées, pas à prédire un
+kilométrage.
+
 ## Fichiers
 
 - `index.html` : toute l'application (HTML, CSS et JavaScript, carte Leaflet). Aucun serveur ni clé d'accès.
