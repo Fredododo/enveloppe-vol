@@ -84,11 +84,13 @@ du vol puis sur place.
 
 ### Sites orientés au vent
 
-La carte montre les sites FFVL dont une orientation est à moins de 30° de la provenance du vent prévu à 10 m, à une
-heure où le décollage est possible sur place (montée, plafond, pluie, vent au sol de 30 km/h au plus). Points noirs
-pour les décollages, violets pour les treuils ; au clic, le vent et les heures compatibles, et la maille du site est
+La carte montre les sites FFVL dont une orientation est à moins de 30° de la provenance du vent prévu à 10 m pendant
+au moins un créneau d'une heure où le décollage est possible sur place (montée, plafond, pluie, vent au sol de
+30 km/h au plus), entre la première heure décollable et une heure limite réglable par un curseur (13 h, heure légale,
+par défaut : dernier créneau de 12 h à 13 h ; de 10 h à 19 h). Points noirs
+pour les décollages, violets pour les treuils ; au clic, le vent et les créneaux orientés au vent, et la maille du site est
 sélectionnée. Le choix porte sur les sites de plaine et de moyenne montagne (champ `g` de `sites.json`), sur tous
-les sites, ou sur aucun. Un curseur ne garde que les sites dont la maille atteint un potentiel mini (0 à 400 km). Les sites interdits ou sans orientation connue ne sont pas montrés. Le vent est celui de
+les sites, ou sur aucun. Un curseur ne garde que les sites dont la maille atteint un potentiel mini (0 à 400 km, 100 km par défaut). Les sites interdits ou sans orientation connue ne sont pas montrés. Le vent est celui de
 GFS interpolé à 22 km : il ignore les brises et les effets de relief.
 
 ### Calage

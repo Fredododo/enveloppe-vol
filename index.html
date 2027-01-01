@@ -208,8 +208,10 @@ td i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:
       </div>
       <label class="f">Sites de décollage orientés au vent
         <select id="pSites"><option value="zones" selected>plaine et moyenne montagne</option><option value="tous">tous les sites</option><option value="non">ne pas afficher</option></select></label>
-      <label class="f">Potentiel mini des sites affichés : <b id="pKmVal">0 km</b>
-        <input type="range" id="pKm" min="0" max="400" step="10" value="0" style="width:100%"></label>
+      <label class="f">Site orienté au vent avant : <b id="pFinVal">13 h</b>
+        <input type="range" id="pFin" min="10" max="19" step="1" value="13" style="width:100%"></label>
+      <label class="f">Potentiel mini des sites affichés : <b id="pKmVal">100 km</b>
+        <input type="range" id="pKm" min="0" max="400" step="10" value="100" style="width:100%"></label>
       <button type="button" class="btn primary" id="pGo">Calculer le potentiel</button>
       <div id="pStatus" role="status" class="hint">Carte du jour choisi, calculée avec le modèle GFS.</div>
       <div id="pLeg" class="pleg"></div>
@@ -221,8 +223,8 @@ td i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:
         <b>Distance</b> = vol parti de la maille et suivi sous le vent, avec la météo interpolée à la position du pilote : à chaque heure, vent aux 2/3 du plafond plus avance dans la masse d'air
         (finesse 9 à 38 km/h entre deux thermiques, multipliée par le rendement, réduite sous 1500 m de plafond) du lieu survolé, jusqu'à la première heure sans montée suffisante ;
         meilleure heure de départ retenue, distance en ligne droite du départ au posé.
-        <b>Sites</b> (points noirs, treuils en violet) : sites FFVL dont une orientation est à moins de 30° de la provenance du vent au sol, à une heure
-        où l'on peut décoller sur place ; au clic, les heures compatibles. Le curseur ne garde que les sites dont la maille atteint le potentiel choisi. Un clic sélectionne aussi la maille du site.
+        <b>Sites</b> (points noirs, treuils en violet) : sites FFVL dont une orientation est à moins de 30° de la provenance du vent au sol
+        pendant au moins une heure où l'on peut décoller sur place, avant l'heure légale choisie au premier curseur (13 h par défaut) ; au clic, les créneaux orientés au vent. Le curseur ne garde que les sites dont la maille atteint le potentiel choisi. Un clic sélectionne aussi la maille du site.
         Réglages calés sur 180 vols de plaine de la saison 2025-2026 ; la carte donne un potentiel, que les meilleurs vols atteignent à 80 % environ. Cliquer une maille pour le détail heure par heure ; zoomer pour lire les chiffres.</div>
     </fieldset>
 
@@ -1079,7 +1081,8 @@ function potVol(n,k0){
   return {km:Math.hypot((la-n.la)*111.2,(lo-n.lo)*111.2*Math.cos((la+n.la)/2*D2R)),a:k0,b:fin,pts,rows};
 }
 // Sites dont l'orientation convient au vent a 10 m : une des orientations du site a moins de SECT degres de la provenance
-// du vent, a une heure ou le decollage est possible sur place (montee, plafond, pluie, vent au sol).
+// du vent pendant au moins un creneau d'une heure ou le decollage est possible sur place (montee, plafond, pluie, vent au sol),
+// entre la premiere heure decollable et l'heure legale choisie au curseur pFin (13 h par defaut : dernier creneau de 12 h a 13 h).
 const SECT=30, ROSE={N:0,NE:45,E:90,SE:135,S:180,SO:225,O:270,NO:315}, ZONES={P:"plaine",SO:"plaine du Sud-Ouest",MC:"Massif central",L:"Languedoc",V:"Vosges",J:"Jura"};
 function siteAxes(s){ if(s._ax) return s._ax; s._ax=[];
   for(const t of (s.o||"").toUpperCase().split(/\s+/)){ const a=t.split("-").map(x=>ROSE[x]); if(!t||a.some(x=>x==null)) continue;
@@ -1087,12 +1090,15 @@ function siteAxes(s){ if(s._ax) return s._ax; s._ax=[];
   return s._ax; }
 function potSites(){
   const quoi=$("pSites").value; if(quoi==="non"||!SITES) return null;
-  let vus=0; const bons=[], mini=+$("pKm").value||0;
+  let vus=0; const bons=[], mini=+$("pKm").value||0, fin=+$("pFin").value||13, j0=Date.parse(pot.date+"T00:00:00Z");
+  const hParis=new Intl.DateTimeFormat("fr-FR",{hour:"numeric",hourCycle:"h23",timeZone:"Europe/Paris"});
+  let kFin=0; for(let k=0;k<24;k++) if(parseInt(hParis.format(new Date(j0+k*36e5)),10)===fin-1) kFin=k;
   for(const s of SITES){ if(s.s==="I"||(quoi==="zones"&&!s.g)) continue; const ax=siteAxes(s); if(!ax.length) continue;
-    const hs=[]; let dansGrille=false;
-    for(let k=0;k<24;k++){ const h=potH(s.la,s.lo,k); if(!h) continue; dansGrille=true;
-      if(!h.non&&h.sol<=SOL_DECO&&h.dsol!=null&&ax.some(a=>Math.abs((h.dsol-a+540)%360-180)<=SECT)) hs.push(h); }
-    if(!dansGrille) continue; vus++; if(!hs.length) continue;
+    const H=Array.from({length:24},(_,k)=>potH(s.la,s.lo,k)); if(!H.some(Boolean)) continue; vus++;
+    const k0=H.findIndex(h=>h&&!h.non&&h.sol<=SOL_DECO); if(k0<0) continue;          // premiere heure ou l'on peut decoller
+    const bien=h=>h&&!h.non&&h.sol<=SOL_DECO&&h.dsol!=null&&ax.some(a=>Math.abs((h.dsol-a+540)%360-180)<=SECT), hs=[];
+    for(let k=k0;k<=Math.max(k0,kFin);k++) if(bien(H[k])) hs.push(H[k]);             // creneaux d'une heure decollables et orientes, jusqu'au debut d'apres-midi
+    if(!hs.length) continue;
     const i=pot.nidx.get(Math.round(s.la/DFA)+"|"+Math.round(s.lo/DFO)), km=i==null?0:pot.nodes[i].r.km;       // potentiel de la maille du site
     if(km>=mini) bons.push({s,hs,i,km}); }
   return {vus,bons};
@@ -1120,14 +1126,14 @@ function potDessiner(cadrer,garder){                      // garder : redessiner
   const st=potSites();
   if(st) for(const {s,hs,i,km} of st.bons){ const h=hs[0], f=hs[hs.length-1];
     const txt=`<b>${s.n}</b>${s.t==="T"?" (treuil)":""}<br>${s.v||""}${s.z?` · ${s.z} m`:""}${s.g?` · ${ZONES[s.g]}`:""}<br>orientation ${s.o.trim()} · vent au sol ${h.sol.toFixed(0)} km/h du ${String(Math.round(h.dsol)).padStart(3,"0")}° à ${potHeure(h.k)}`
-        +`<br>compatible ${hs.length} h entre ${potHeure(h.k)} et ${potHeure(f.k+1)} · potentiel ${km.toFixed(0)} km`;
+        +`<br>créneaux orientés au vent : ${hs.map(x=>potHeure(x.k)).join(", ")} · potentiel ${km.toFixed(0)} km`;
     L.circleMarker([s.la,s.lo],{radius:5,color:"#fff",weight:1.5,fillColor:s.t==="T"?"#7048e8":"#111",fillOpacity:1})
       .on("click",e=>{ L.DomEvent.stopPropagation(e); if(i!=null){ potSel=i; potDessiner(false,true); } potBulle([s.la,s.lo],txt); }).addTo(gPot); }
   const sel=potSel==null?null:pot.nodes[potSel].r.vol;
   if(sel){ L.polyline(sel.pts,{color:"#111",weight:5,interactive:false}).addTo(gPot); L.polyline(sel.pts,{color:"#fff",weight:2,interactive:false}).addTo(gPot); }
   $("pLeg").innerHTML=P_COUL.map((c,i)=>`<span style="background:${c}">${i?"≥ "+ech.s[i-1]:"0"}</span>`).join("")+`<span style="flex:0 0 auto;color:inherit">${ech.u}</span>`;
   potDire(`${pot.nodes.length} mailles de 22 km, interpolées entre ${pot.gros.length} points GFS. Distance maxi : ${maxi.toFixed(0)} km${ou?` (vers ${ou.la.toFixed(1)}° N, ${Math.abs(ou.lo).toFixed(1)}° ${ou.lo<0?"O":"E"})`:""}.`
-    +(st?` Sites orientés au vent (±${SECT}°)${+$("pKm").value?` d'au moins ${$("pKm").value} km`:""} : ${st.bons.length} sur ${st.vus}.`:""));
+    +(st?` Sites orientés au vent (±${SECT}°) avant ${$("pFin").value} h${+$("pKm").value?` d'au moins ${$("pKm").value} km`:""} : ${st.bons.length} sur ${st.vus}.`:""));
   potDetail();
   if(cadrer) map.fitBounds([[42.2,-5],[51.2,8.4]]);
 }
@@ -1151,7 +1157,8 @@ $("cacheVider").addEventListener("click",async()=>{ await cacheOp("readwrite",s=
   if(v==="pot") potLire(); else if(v==="zone") zoneLire(); else $("go").click(); });
 for(const id of ["pMes","pRend","pSites"]) $(id).addEventListener("change",()=>{ potDessiner(false,id!=="pRend"); sauver(); });
 $("seuil").addEventListener("input",()=>potDessiner());
-const pKmDire=()=>{ $("pKmVal").textContent=$("pKm").value+" km"; };
+const pKmDire=()=>{ $("pKmVal").textContent=$("pKm").value+" km"; $("pFinVal").textContent=$("pFin").value+" h"; };
+$("pFin").addEventListener("input",()=>{ pKmDire(); potDessiner(false,true); }); $("pFin").addEventListener("change",sauver);
 $("pKm").addEventListener("input",()=>{ pKmDire(); potDessiner(false,true); }); $("pKm").addEventListener("change",sauver);
 $("date").addEventListener("change",()=>{ if(pot&&pot.date!==$("date").value){ pot=null; potSel=null; gPot.clearLayers(); $("pDetail").innerHTML=""; $("pLeg").innerHTML="";
   potDire("Jour modifié : recalculer le potentiel."); } });
@@ -1170,7 +1177,7 @@ function setVue(v){
 document.querySelector(".vues").addEventListener("click",e=>{ const b=e.target.closest("[data-vue]"); if(b) setVue(b.dataset.vue); });
 
 /* ---------- Parametres memorises ---------- */
-const CHAMPS=["site","lat","lon","fin","seuil","couleur","voir","zMod","pMes","pRend","pSites","pKm"], CASES=["cDeco","cVit","cNiv","cMod"];
+const CHAMPS=["site","lat","lon","fin","seuil","couleur","voir","zMod","pMes","pRend","pSites","pKm","pFin"], CASES=["cDeco","cVit","cNiv","cMod"];
 function sauver(){ try{ localStorage.setItem("enveloppe",JSON.stringify({...Object.fromEntries(CHAMPS.map(k=>[k,$(k).value])),
   ...Object.fromEntries(CASES.map(k=>[k,picked(k)]))})); }catch(e){} }
 function relire(){ try{ const o=JSON.parse(localStorage.getItem("enveloppe")||"null"); if(!o) return;
