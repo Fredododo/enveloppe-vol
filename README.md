@@ -49,17 +49,19 @@ Second écran de la page : quel bord de l'ombre d'un nuage attaquer pour y cherc
 
 ## Écran « Potentiel »
 
-Troisième écran : carte de France du potentiel de vol pour le jour choisi, par maille d'environ 45 km (0,4° × 0,6°),
+Troisième écran : carte de France du potentiel de vol pour le jour choisi, par maille d'environ 22 km (0,2° × 0,3°),
 calculée avec le modèle GFS, le seul à fournir à la fois la hauteur de couche limite et le flux de chaleur du sol.
-Environ 300 mailles sont lues à chaque calcul.
+Les prévisions sont lues en 330 points environ, tous les 45 km (0,4° × 0,6°) : la France, plus deux rangées au-delà des
+frontières belge, luxembourgeoise et allemande, pour que les vols qui sortent par le nord-est gardent une météo locale.
+Elles sont ensuite interpolées (bilinéaire, vent en composantes) sur environ 1 300 mailles de 22 km : la carte est plus
+lisse, sans requête de plus, mais n'en sait pas davantage que les points lus.
 
-Heure par heure et par maille :
+Heure par heure, sur la météo interpolée :
 
 - **montée** : 0,86 + 0,17 × w* (en m/s), où w* = (g/T × hauteur de couche limite × flux de chaleur sensible / 1200)^(1/3)
   est la vitesse convective ;
 - **base des cumulus** : 125 m par degré d'écart entre la température et le point de rosée à 2 m ;
-- **plafond** : 90 % de la base des cumulus si elle est sous le sommet de la couche limite, sinon 90 % de ce sommet
-  (thermique bleu) ;
+- **plafond** : 80 % du sommet de la couche limite ; la base des cumulus ne sert qu'à indiquer « cu » ou « bleu » ;
 - **heure où l'on peut décoller** : w* d'au moins 1,25 m/s, plafond au-dessus du mini saisi, moins de 0,3 mm de pluie ;
 - **heure où le vol continue** : une fois en l'air, il suffit de petites montées, w* d'au moins 0,8 m/s et moins de
   0,3 mm de pluie, sans condition de plafond ; le vent
@@ -70,12 +72,13 @@ Heure par heure et par maille :
   l'altitude du terrain), plus l'avance dans la masse d'air = 38 km/h / (1 + 1,17 / montée)
   (transitions à finesse 9), multipliée par le rendement choisi (60 % par défaut) et réduite sous 1500 m de plafond.
 
-La **distance** d'une maille est celle d'un vol parti de cette maille et suivi de maille en maille : par pas d'une
-demi-heure, le pilote avance sous le vent (aux 2/3 du plafond) avec l'avance de la maille qu'il survole, jusqu'à la
+La **distance** d'une maille est celle d'un vol parti de cette maille et suivi le long de sa dérive : par pas d'une
+demi-heure, le pilote avance sous le vent (aux 2/3 du plafond) avec la météo interpolée à sa position, jusqu'à la
 première heure sans montée suffisante, puis finit par une glissade vent dans le dos depuis les 2/3 du dernier
 plafond. Toutes les heures où l'on peut décoller sont essayées et la meilleure est gardée ;
 la distance est la ligne droite du départ au posé. Le vol s'arrête au littoral (contour grossier, à une trentaine de
-kilomètres près) ; à l'étranger, où la grille n'a pas de maille, la dernière maille connue continue de servir. La carte peut aussi
+kilomètres près) ; à l'étranger, au-delà des mailles lues (deux rangées au nord-est, aucune côté Suisse, Italie et Espagne),
+la dernière position connue continue de servir. La carte peut aussi
 afficher la montée maximale ou le plafond maximal. Un clic sur une maille trace ce vol sur la carte et donne le détail heure par heure, le long
 du vol puis sur place.
 
@@ -91,7 +94,10 @@ avec les prévisions GFS archivées par Open-Meteo :
 - montée : la montée moyenne mesurée dans les thermiques (114 heures de vol) varie peu avec w*, de 1,1 m/s pour
   w* = 1,2 à 1,5 m/s pour w* = 3,3 ; l'écart médian au calcul passe de 0,43 à 0,15 m/s avec la droite retenue ;
 - seuil : 94 % des heures réellement volées ont un w* d'au moins 1,25 m/s ;
-- plafond : l'altitude maximale des vols vaut 88 % du plafond calculé sans correction, d'où le facteur 90 % ;
+- plafond : sur les 115 heures de vol des 18 traces, l'altitude maximale atteinte vaut 77 % de la hauteur de couche
+  limite (79 % pour le maximum de chaque vol), d'où le facteur 80 %. La couche limite seule suit mieux les vols
+  (corrélation 0,74) que la base des cumulus (0,65) ou que le plus bas des deux (0,70) : de mars à mai, les vols montent
+  6 à 37 % au-dessus de la base calculée, qui n'est donc plus utilisée pour le plafond ;
 - rendement : l'avance réelle dans la masse d'air vaut 50 % de l'avance théorique pour l'ensemble des meilleurs vols
   du jour, 58 % pour les vols de 150 km et plus.
 
