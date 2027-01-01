@@ -60,7 +60,9 @@ Heure par heure et par maille :
 - **base des cumulus** : 125 m par degré d'écart entre la température et le point de rosée à 2 m ;
 - **plafond** : 90 % de la base des cumulus si elle est sous le sommet de la couche limite, sinon 90 % de ce sommet
   (thermique bleu) ;
-- **heure volable** : w* d'au moins 1,25 m/s, plafond au-dessus du mini saisi, moins de 0,3 mm de pluie ; le vent
+- **heure où l'on peut décoller** : w* d'au moins 1,25 m/s, plafond au-dessus du mini saisi, moins de 0,3 mm de pluie ;
+- **heure où le vol continue** : une fois en l'air, il suffit de petites montées, w* d'au moins 0,75 m/s et moins de
+  0,3 mm de pluie, sans condition de plafond (seuil choisi, non calé sur les vols) ; le vent
   en altitude ne limite pas ;
 - **vent au sol** (10 m) : 30 km/h au plus pour décoller, 40 km/h au plus pour poser (le vol calculé s'arrête au
   dernier point où le posé est possible) ;
@@ -70,7 +72,8 @@ Heure par heure et par maille :
 
 La **distance** d'une maille est celle d'un vol parti de cette maille et suivi de maille en maille : par pas d'une
 demi-heure, le pilote avance sous le vent (aux 2/3 du plafond) avec l'avance de la maille qu'il survole, jusqu'à la
-première heure non volable rencontrée. Toutes les heures de départ volables sont essayées et la meilleure est gardée ;
+première heure sans montée suffisante, puis finit par une glissade vent dans le dos depuis les 2/3 du dernier
+plafond. Toutes les heures où l'on peut décoller sont essayées et la meilleure est gardée ;
 la distance est la ligne droite du départ au posé. Le vol s'arrête au littoral (contour grossier, à une trentaine de
 kilomètres près) ; à l'étranger, où la grille n'a pas de maille, la dernière maille connue continue de servir. La carte peut aussi
 afficher la montée maximale ou le plafond maximal. Un clic sur une maille trace ce vol sur la carte et donne le détail heure par heure, le long
