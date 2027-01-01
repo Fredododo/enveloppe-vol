@@ -224,7 +224,7 @@ td i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:
         (finesse 9 à 38 km/h entre deux thermiques, multipliée par le rendement, réduite sous 1500 m de plafond) du lieu survolé, jusqu'à la première heure sans montée suffisante ;
         meilleure heure de départ retenue, distance en ligne droite du départ au posé.
         <b>Sites</b> (points noirs, treuils en violet) : sites FFVL dont une orientation est à moins de 30° de la provenance du vent au sol
-        pendant au moins une heure où l'on peut décoller sur place, avant l'heure légale choisie au premier curseur (13 h par défaut) ; au clic, les créneaux orientés au vent. Le curseur ne garde que les sites dont la maille atteint le potentiel choisi. Un clic sélectionne aussi la maille du site.
+        (30 km/h au plus) pendant au moins une heure entre 9 h et l'heure légale choisie au premier curseur (13 h par défaut), sans tenir compte de la montée ni du plafond ; au clic, les créneaux orientés au vent. Le curseur ne garde que les sites dont la maille atteint le potentiel choisi. Un clic sélectionne aussi la maille du site.
         Réglages calés sur 180 vols de plaine de la saison 2025-2026 ; la carte donne un potentiel, que les meilleurs vols atteignent à 80 % environ. Cliquer une maille pour le détail heure par heure ; zoomer pour lire les chiffres.</div>
     </fieldset>
 
@@ -1081,8 +1081,10 @@ function potVol(n,k0){
   return {km:Math.hypot((la-n.la)*111.2,(lo-n.lo)*111.2*Math.cos((la+n.la)/2*D2R)),a:k0,b:fin,pts,rows};
 }
 // Sites dont l'orientation convient au vent a 10 m : une des orientations du site a moins de SECT degres de la provenance
-// du vent pendant au moins un creneau d'une heure ou le decollage est possible sur place (montee, plafond, pluie, vent au sol),
-// entre la premiere heure decollable et l'heure legale choisie au curseur pFin (13 h par defaut : dernier creneau de 12 h a 13 h).
+// du vent pendant au moins un creneau d'une heure, vent a 10 m de SOL_DECO km/h au plus, entre DEB_SITE h et l'heure legale
+// choisie au curseur pFin (13 h par defaut : dernier creneau de 12 h a 13 h). Critere de vent seul : la montee, le plafond
+// et la pluie n'entrent pas dans ce filtre.
+const DEB_SITE=9;
 const SECT=30, ROSE={N:0,NE:45,E:90,SE:135,S:180,SO:225,O:270,NO:315}, ZONES={P:"plaine",SO:"plaine du Sud-Ouest",MC:"Massif central",L:"Languedoc",V:"Vosges",J:"Jura"};
 function siteAxes(s){ if(s._ax) return s._ax; s._ax=[];
   for(const t of (s.o||"").toUpperCase().split(/\s+/)){ const a=t.split("-").map(x=>ROSE[x]); if(!t||a.some(x=>x==null)) continue;
@@ -1092,12 +1094,11 @@ function potSites(){
   const quoi=$("pSites").value; if(quoi==="non"||!SITES) return null;
   let vus=0; const bons=[], mini=+$("pKm").value||0, fin=+$("pFin").value||13, j0=Date.parse(pot.date+"T00:00:00Z");
   const hParis=new Intl.DateTimeFormat("fr-FR",{hour:"numeric",hourCycle:"h23",timeZone:"Europe/Paris"});
-  let kFin=0; for(let k=0;k<24;k++) if(parseInt(hParis.format(new Date(j0+k*36e5)),10)===fin-1) kFin=k;
+  let kFin=-1, kDeb=-1; for(let k=0;k<24;k++){ const hl=parseInt(hParis.format(new Date(j0+k*36e5)),10); if(hl===fin-1) kFin=k; if(hl===DEB_SITE) kDeb=k; }
   for(const s of SITES){ if(s.s==="I"||(quoi==="zones"&&!s.g)) continue; const ax=siteAxes(s); if(!ax.length) continue;
     const H=Array.from({length:24},(_,k)=>potH(s.la,s.lo,k)); if(!H.some(Boolean)) continue; vus++;
-    const k0=H.findIndex(h=>h&&!h.non&&h.sol<=SOL_DECO); if(k0<0) continue;          // premiere heure ou l'on peut decoller
-    const bien=h=>h&&!h.non&&h.sol<=SOL_DECO&&h.dsol!=null&&ax.some(a=>Math.abs((h.dsol-a+540)%360-180)<=SECT), hs=[];
-    for(let k=k0;k<=Math.max(k0,kFin);k++) if(bien(H[k])) hs.push(H[k]);             // creneaux d'une heure decollables et orientes, jusqu'au debut d'apres-midi
+    const bien=h=>h&&h.sol<=SOL_DECO&&h.dsol!=null&&ax.some(a=>Math.abs((h.dsol-a+540)%360-180)<=SECT), hs=[];
+    for(let k=Math.max(0,kDeb);k<=kFin;k++) if(bien(H[k])) hs.push(H[k]);             // creneaux d'une heure orientes au vent, de DEB_SITE h a l'heure du curseur
     if(!hs.length) continue;
     const i=pot.nidx.get(Math.round(s.la/DFA)+"|"+Math.round(s.lo/DFO)), km=i==null?0:pot.nodes[i].r.km;       // potentiel de la maille du site
     if(km>=mini) bons.push({s,hs,i,km}); }
