@@ -61,8 +61,8 @@ Heure par heure et par maille :
 - **plafond** : 90 % de la base des cumulus si elle est sous le sommet de la couche limite, sinon 90 % de ce sommet
   (thermique bleu) ;
 - **heure où l'on peut décoller** : w* d'au moins 1,25 m/s, plafond au-dessus du mini saisi, moins de 0,3 mm de pluie ;
-- **heure où le vol continue** : une fois en l'air, il suffit de petites montées, w* d'au moins 0,75 m/s et moins de
-  0,3 mm de pluie, sans condition de plafond (seuil choisi, non calé sur les vols) ; le vent
+- **heure où le vol continue** : une fois en l'air, il suffit de petites montées, w* d'au moins 0,8 m/s et moins de
+  0,3 mm de pluie, sans condition de plafond ; le vent
   en altitude ne limite pas ;
 - **vent au sol** (10 m) : 30 km/h au plus pour décoller, 40 km/h au plus pour poser (le vol calculé s'arrête au
   dernier point où le posé est possible) ;
@@ -102,6 +102,12 @@ calculé se rapproche des décollages réels (écart médian de 0 h 40 pour les 
 
 Estimation non calée sur des vols réels : elle sert à comparer des régions et des journées, pas à prédire un
 kilométrage.
+
+Le seuil de poursuite du vol (w* d'au moins 0,8 m/s) vient des 11 traces menées jusqu'à la fin des ascendances : les
+heures à w* de 0,85 à 1,07 y sont volées en entier, et les vols se posent dans l'heure où w* tombe sous 0,8. Avec ce
+seuil et la glissade finale, l'heure de posé calculée le long de la trace est juste en moyenne (écart moyen nul,
+35 minutes d'écart absolu) ; avec le seuil de décollage de 1,25 m/s, elle tombait 30 minutes trop tôt. Tout seuil
+entre 0,8 et 0,85 donne le même résultat, GFS passant presque sans transition de 1 à 0 en fin de journée.
 
 ## Fichiers
 
