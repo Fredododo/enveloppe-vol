@@ -104,6 +104,11 @@ Prévisions [Open-Meteo](https://open-meteo.com/) (CC BY 4.0), lues par le navig
 latitude et 0,6° de longitude (environ 45 km). Seuls les points de grille traversés par les trajectoires sont
 demandés. Un niveau absent d'un modèle (ECMWF : 975, 950, 900 et 800 hPa) est interpolé entre les niveaux voisins.
 
+Un jour passé de plus de 60 jours est lu dans l'archive des prévisions d'Open-Meteo (`historical-forecast-api`,
+mêmes variables) : on peut rejouer une journée de vol ancienne sur les trois écrans, jusqu'au 15 septembre 2024 (avant, l'archive
+GFS n'a pas la hauteur de couche limite). Ces réponses, qui ne changent
+plus, sont gardées 30 jours.
+
 Les réponses d'Open-Meteo sont gardées 3 heures dans le navigateur (IndexedDB) : refaire un calcul, changer d'écran
 ou recharger la page ne redemande rien. « Relire les prévisions » vide ce cache. Si Open-Meteo refuse pour dépassement
 de sa limite par minute, la page attend 65 s et recommence (deux fois au plus).
