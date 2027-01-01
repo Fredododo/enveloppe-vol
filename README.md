@@ -61,15 +61,23 @@ Heure par heure et par maille :
 - **plafond** : 90 % de la base des cumulus si elle est sous le sommet de la couche limite, sinon 90 % de ce sommet
   (thermique bleu) ;
 - **heure volable** : w* d'au moins 1,25 m/s, plafond au-dessus du mini saisi, moins de 0,3 mm de pluie, vent de
-  30 km/h au plus au sol et de 40 km/h au plus en altitude ;
-- **avance** : vent moyen à 925 et 850 hPa, plus l'avance dans la masse d'air = 38 km/h / (1 + 1,17 / montée)
+  30 km/h au plus au sol et de 40 km/h au plus aux 2/3 du plafond ;
+- **avance** : vent aux 2/3 du plafond (interpolé entre les niveaux de pression de 1000 à 700 hPa, au-dessus de
+  l'altitude du terrain), plus l'avance dans la masse d'air = 38 km/h / (1 + 1,17 / montée)
   (transitions à finesse 9), multipliée par le rendement choisi (60 % par défaut) et réduite sous 1500 m de plafond.
 
-La **distance** d'une maille est la somme des avances sur sa plus longue suite d'heures volables, avec le vent de la
-maille toute la journée (pas de suivi de trajectoire, contrairement à l'écran Enveloppe). La carte peut aussi
-afficher la montée maximale ou le plafond maximal. Un clic sur une maille donne le détail heure par heure.
+La **distance** d'une maille est celle d'un vol parti de cette maille et suivi de maille en maille : par pas d'une
+demi-heure, le pilote avance sous le vent (aux 2/3 du plafond) avec l'avance de la maille qu'il survole, jusqu'à la
+première heure non volable rencontrée. Toutes les heures de départ volables sont essayées et la meilleure est gardée ;
+la distance est la ligne droite du départ au posé. Hors de la grille (mer, étranger), la dernière maille connue
+continue de servir. La carte peut aussi
+afficher la montée maximale ou le plafond maximal. Un clic sur une maille trace ce vol sur la carte et donne le détail heure par heure, le long
+du vol puis sur place.
 
 ### Calage
+
+Les chiffres ci-dessous datent du calcul par maille isolée (météo du point de départ toute la journée), avant le
+suivi de maille en maille ; les rapports carte / vol n'ont pas été recalculés depuis.
 
 Les réglages viennent de la comparaison avec 180 vols de plaine de la saison 2025-2026 (meilleur vol de chaque jour et
 de chaque région dans la liste de la CFD, sol à 350 m au plus, vol en ligne droite), dont 18 avec leur trace, rejoués
