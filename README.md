@@ -82,6 +82,15 @@ la dernière position connue continue de servir. La carte peut aussi
 afficher la montée maximale ou le plafond maximal. Un clic sur une maille trace ce vol sur la carte et donne le détail heure par heure, le long
 du vol puis sur place.
 
+### Sites orientés au vent
+
+La carte montre les sites FFVL dont une orientation est à moins de 30° de la provenance du vent prévu à 10 m, à une
+heure où le décollage est possible sur place (montée, plafond, pluie, vent au sol de 30 km/h au plus). Points noirs
+pour les décollages, violets pour les treuils ; au clic, le vent et les heures compatibles, et la maille du site est
+sélectionnée. Le choix porte sur les sites de plaine et de moyenne montagne (champ `g` de `sites.json`), sur tous
+les sites, ou sur aucun. Un curseur ne garde que les sites dont la maille atteint un potentiel mini (0 à 400 km). Les sites interdits ou sans orientation connue ne sont pas montrés. Le vent est celui de
+GFS interpolé à 22 km : il ignore les brises et les effets de relief.
+
 ### Calage
 
 Les chiffres ci-dessous datent du calcul par maille isolée (météo du point de départ toute la journée), avant le
@@ -121,7 +130,9 @@ entre 0,8 et 0,85 donne le même résultat, GFS passant presque sans transition 
 - `sites.json` : sites de décollage et de treuil de la FFVL (« Terrains de pratique de la FFVL », data.gouv.fr,
   Licence Ouverte v2). Fichier figé, à remplacer à la main quand la liste doit être rafraîchie. Champs : `n` nom,
   `v` commune, `cp`, `la`/`lo`, `z` altitude, `o` orientations, `t` (`T` = treuil seul), `s` statut (`A`
-  autorisation requise, `I` interdit).
+  autorisation requise, `I` interdit), `g` zone de vol de plaine ou de moyenne montagne (`P` plaine, `SO` plaine du
+  Sud-Ouest, `MC` Massif central, `L` Languedoc et Roussillon, `V` Vosges, `J` Jura ; absent ailleurs). Les zones
+  sont un classement maison par département, altitude et position, pas une donnée de la FFVL.
 
 ## Vent
 
