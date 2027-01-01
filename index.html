@@ -211,7 +211,7 @@ td i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:
       <div class="hint">Par maille d'environ 45 km et par heure (modèle GFS) : <b>montée</b> = vitesse convective w* (hauteur de couche
         limite et flux de chaleur du sol) ramenée aux montées mesurées en vol : 0,86 + 0,17 × w* ; <b>base des cumulus</b> = 125 m par degré d'écart entre
         température et point de rosée ; <b>plafond</b> = 90 % de la base des cumulus, ou du sommet de la couche limite en thermique bleu.
-        Heure volable : w* d'au moins 1,25 m/s, plafond au-dessus du mini, moins de 0,3 mm de pluie, vent de 30 km/h au plus au sol et de 40 km/h au plus aux 2/3 du plafond.
+        Heure volable : w* d'au moins 1,25 m/s, plafond au-dessus du mini, moins de 0,3 mm de pluie. Le vent en altitude ne limite pas ; le vent au sol (10 m) compte au décollage (30 km/h au plus) et au posé (40 km/h au plus).
         <b>Distance</b> = vol parti de la maille et suivi de maille en maille sous le vent : à chaque heure, vent aux 2/3 du plafond plus avance dans la masse d'air
         (finesse 9 à 38 km/h entre deux thermiques, multipliée par le rendement, réduite sous 1500 m de plafond) de la maille survolée, jusqu'à la première heure non volable rencontrée ;
         meilleure heure de départ retenue, distance en ligne droite du départ au posé.
@@ -963,7 +963,8 @@ const FR=[[-4.9,48.6],[-3.2,49.0],[-1.5,48.8],[-2.0,49.8],[0.0,49.8],[1.5,51.1],
 const dansFR=(lo,la)=>{ let d=false; for(let a=0,b=FR.length-1;a<FR.length;b=a++){ const [x1,y1]=FR[a],[x2,y2]=FR[b];
   if((y1>la)!==(y2>la)&&lo<(x2-x1)*(la-y1)/(y2-y1)+x1) d=!d; } return d; };
 const P_VARS="boundary_layer_height,sensible_heat_flux,temperature_2m,dew_point_2m,precipitation,wind_speed_10m,"+TOUS.flatMap(p=>[`wind_speed_${p}hPa`,`wind_direction_${p}hPa`]).join(",");
-const F_VENT=2/3;                                          // hauteur du vent de derive, en part du plafond
+const F_VENT=2/3, SOL_DECO=30, SOL_POSE=40;               // vent a 10 m maxi au decollage et au pose, km/h
+//                                         // hauteur du vent de derive, en part du plafond
 const P_ECH={km:{s:[25,50,100,150,200,300],u:"km",d:0},w:{s:[1,1.1,1.2,1.3,1.4,1.5],u:"m/s",d:1},p:{s:[600,900,1200,1500,2000,2500],u:"m",d:0}};
 const P_COUL=["#d0d4d9","#9ecae1","#4f9bd3","#4db06a","#f2d43a","#f59331","#e0453c"];
 const W_A=0.86, W_B=0.17, WS_MIN=1.25, K_PL=0.9, V_TRANS=38, CHUTE_TRANS=1.17;            // calage sur vols reels ; km/h et m/s en transition (finesse 9)
@@ -1000,9 +1001,9 @@ function potMaille(n,seuil,rend){
       const c=([p])=>{ const v=H[`wind_speed_${p}hPa`][k], d=H[`wind_direction_${p}hPa`][k]*D2R; return [v*Math.sin(d),v*Math.cos(d)]; }, A=c(nv[a]), B=c(nv[b]);
       x=A[0]+(B[0]-A[0])*f; y=A[1]+(B[1]-A[1])*f; }
     const vent=Math.hypot(x,y), dir=nv.length?(Math.atan2(x,y)/D2R+360)%360:null, pluie=H.precipitation[k]||0, sol=H.wind_speed_10m[k]||0;
-    const non=pluie>=.3?"pluie":sol>30?"vent au sol":vent>40?"vent fort":ws<WS_MIN?"montée faible":pl<seuil?"plafond bas":"";
+    const non=pluie>=.3?"pluie":ws<WS_MIN?"montée faible":pl<seuil?"plafond bas":"";
     const air=non?0:rend*V_TRANS/(1+CHUTE_TRANS/w)*Math.min(1,Math.max(.5,pl/1500));
-    hs.push({k:k-24,w,pl,cum,vent,dir,non,air,v:non?0:air+vent});
+    hs.push({k:k-24,w,pl,cum,vent,dir,sol,non,air,v:non?0:air+vent});
   }
   let km=0,a=-1,b=-1,cur=0,deb=-1;
   hs.forEach((h,i)=>{ if(h&&!h.non){ if(deb<0){ deb=i; cur=0; } cur+=h.v; if(cur>km){ km=cur; a=deb; b=i; } } else deb=-1; });
@@ -1010,17 +1011,29 @@ function potMaille(n,seuil,rend){
   return {hs,km,a,b,w:Math.max(0,...hs.filter(Boolean).map(h=>h.w)),p:bons.length?Math.max(...bons.map(h=>h.pl)):0};
 }
 // Vol suivi : depart de la maille n a l'heure k0, puis par demi-heure le pilote avance sous le vent, avec l'avance de la
-// maille ou il se trouve ; le vol s'arrete a la premiere heure non volable rencontree. Hors de la grille (mer, etranger),
+// maille ou il se trouve ; le vol s'arrete a la premiere heure non volable rencontree. Il s'arrete aussi au littoral. A l'etranger,
 // la derniere maille connue continue de servir. Distance = ligne droite du depart au pose.
+// En mer : hors du contour FR et plus pres d'un cote de littoral que d'une frontiere terrestre (cotes de FR partant des
+// sommets 0-5 Manche, 14-17 Mediterranee, 20-23 Atlantique). Contour grossier : precision d'une trentaine de km.
+const FR_COTE=a=>a<=5||(a>=14&&a<=17)||a>=20;
+function enMer(la,lo){
+  if(dansFR(lo,la)) return false; let best=1e9, cote=false;
+  FR.forEach(([x1,y1],a)=>{ const [x2,y2]=FR[(a+1)%FR.length], c=.68, ux=(x2-x1)*c, uy=y2-y1, px=(lo-x1)*c, py=la-y1;
+    const t=Math.min(1,Math.max(0,(px*ux+py*uy)/(ux*ux+uy*uy))), d=Math.hypot(px-t*ux,py-t*uy); if(d<best){ best=d; cote=FR_COTE(a); } });
+  return cote;
+}
 const potCle=(la,lo)=>Math.round(la/DLA)+"|"+Math.round(lo/DLO);
 function potVol(n,k0,idx){
-  let la=n.la, lo=n.lo, m=n, k=k0, fin=k0; const pts=[[la,lo]], rows=[];
+  let la=n.la, lo=n.lo, m=n, k=k0, ok=0, fin=k0; const pts=[[la,lo]], rows=[];   // ok : dernier point ou le pose est possible
   boucle: for(;k<24;k++) for(let s=0;s<2;s++){
     m=idx.get(potCle(la,lo))||m; const h=m.r.hs[k]; if(!h||h.non) break boucle;
     if(!s) rows.push({h,m});
     if(h.dir!=null){ const d=h.v/2, c=(h.dir+180)*D2R; la+=d*Math.cos(c)/111.2; lo+=d*Math.sin(c)/(111.2*Math.cos(la*D2R)); }
-    pts.push([la,lo]); fin=k+(s+1)/2;
+    if(!idx.has(potCle(la,lo))&&enMer(la,lo)) break boucle;          // le vol ne part pas en mer
+    pts.push([la,lo]); const p=(idx.get(potCle(la,lo))||m).r.hs[Math.min(23,k+s)];
+    if(!p||p.sol<=SOL_POSE){ ok=pts.length-1; fin=k+(s+1)/2; }
   }
+  pts.length=ok+1; rows.length=Math.ceil(ok/2); [la,lo]=pts[ok];
   return {km:Math.hypot((la-n.la)*111.2,(lo-n.lo)*111.2*Math.cos((la+n.la)/2*D2R)),a:k0,b:fin,pts,rows};
 }
 const potHeure=(k)=>hm(new Date(Date.parse(pot.date+"T00:00:00Z")+k*36e5));
@@ -1031,7 +1044,7 @@ function potDessiner(cadrer){
   gPot.clearLayers(); let maxi=0, ou=null;
   const idx=new Map(); for(const n of pot.nodes){ n.r=potMaille(n,seuil,rend); idx.set(potCle(n.la,n.lo),n); }
   for(const n of pot.nodes){ let vol=null;                 // meilleur depart parmi les heures volables de la maille
-    n.r.hs.forEach((h,k)=>{ if(h&&!h.non){ const t=potVol(n,k,idx); if(!vol||t.km>vol.km) vol=t; } });
+    n.r.hs.forEach((h,k)=>{ if(h&&!h.non&&h.sol<=SOL_DECO){ const t=potVol(n,k,idx); if(!vol||t.km>vol.km) vol=t; } });
     n.r.vol=vol; n.r.km=vol?vol.km:0; }
   pot.nodes.forEach((n,i)=>{
     const r=n.r, v=r[mes]; if(r.km>maxi){ maxi=r.km; ou=n; }
@@ -1051,13 +1064,13 @@ function potDetail(){
   const n=potSel==null?null:pot.nodes[potSel]; if(!n){ $("pDetail").innerHTML=""; return; }
   const r=n.r, ou=m=>`${m.la.toFixed(1)}N ${Math.abs(m.lo).toFixed(1)}${m.lo<0?"O":"E"}`;
   const suivi=r.vol?r.vol.rows.map(({h,m})=>`<tr><td>${potHeure(h.k)}</td><td>${ou(m)}</td><td>${h.w.toFixed(1)}</td><td>${Math.round(h.pl/50)*50} ${h.cum?"cu":"bleu"}</td>`
-    +`<td>${h.vent.toFixed(0)}${h.dir==null?"":" · "+String(Math.round(h.dir)).padStart(3,"0")+"°"}</td><td>${h.v.toFixed(0)}</td></tr>`).join(""):"";
+    +`<td>${h.vent.toFixed(0)}${h.dir==null?"":" · "+String(Math.round(h.dir)).padStart(3,"0")+"°"}</td><td>${h.v.toFixed(0)}</td><td${h.sol>SOL_POSE?' class="non"':""}>${h.sol.toFixed(0)}</td></tr>`).join(""):"";
   const lignes=r.hs.filter(h=>h&&(h.w>0||!h.non)).map(h=>`<tr><td>${potHeure(h.k)}</td><td>${h.w.toFixed(1)}</td><td>${Math.round(h.pl/50)*50} ${h.cum?"cu":"bleu"}</td>`
-    +`<td>${h.vent.toFixed(0)}${h.dir==null?"":" · "+String(Math.round(h.dir)).padStart(3,"0")+"°"}</td><td${h.non?' class="non"':""}>${h.non||h.v.toFixed(0)}</td></tr>`).join("");
+    +`<td>${h.vent.toFixed(0)}${h.dir==null?"":" · "+String(Math.round(h.dir)).padStart(3,"0")+"°"}</td><td${h.non?' class="non"':""}>${h.non||h.v.toFixed(0)}</td><td${!h.non&&h.sol>SOL_DECO?' class="non"':""}>${h.sol.toFixed(0)}</td></tr>`).join("");
   $("pDetail").innerHTML=`<div class="hint"><b>Maille ${n.la.toFixed(1)}° N, ${Math.abs(n.lo).toFixed(1)}° ${n.lo<0?"O":"E"}</b> : ${r.km.toFixed(0)} km`
     +`${r.vol?` en partant à ${potHeure(r.vol.a)}, posé vers ${potHeure(r.vol.b)} (tracé sur la carte)`:" (pas d'heure volable)"}</div>`
-    +(suivi?`<table><tr><th>Heure</th><th>maille</th><th>montée m/s</th><th>plafond m</th><th>vent km/h · de</th><th>avance km/h</th></tr>${suivi}</table><div class="hint">Sur place, dans cette maille :</div>`:"")
-    +(lignes?`<table><tr><th>Heure</th><th>montée m/s</th><th>plafond m</th><th>vent km/h · de</th><th>avance km/h</th></tr>${lignes}</table>`:"");
+    +(suivi?`<table><tr><th>Heure</th><th>maille</th><th>montée m/s</th><th>plafond m</th><th>vent km/h · de</th><th>avance km/h</th><th>sol km/h</th></tr>${suivi}</table><div class="hint">Sur place, dans cette maille :</div>`:"")
+    +(lignes?`<table><tr><th>Heure</th><th>montée m/s</th><th>plafond m</th><th>vent km/h · de</th><th>avance km/h</th><th>sol km/h</th></tr>${lignes}</table>`:"");
 }
 const potZoom=()=>$("map").classList.toggle("petit",map.getZoom()<6);      // chiffres masques quand les mailles sont trop petites
 map.on("zoomend",potZoom); potZoom();
