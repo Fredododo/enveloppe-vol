@@ -55,18 +55,37 @@ Environ 300 mailles sont lues à chaque calcul.
 
 Heure par heure et par maille :
 
-- **montée** : vitesse convective w* = (g/T × hauteur de couche limite × flux de chaleur sensible / 1200)^(1/3),
-  moins 1,1 m/s de chute en spirale ;
+- **montée** : 0,86 + 0,17 × w* (en m/s), où w* = (g/T × hauteur de couche limite × flux de chaleur sensible / 1200)^(1/3)
+  est la vitesse convective ;
 - **base des cumulus** : 125 m par degré d'écart entre la température et le point de rosée à 2 m ;
-- **plafond** : la base des cumulus si elle est sous le sommet de la couche limite, sinon ce sommet (thermique bleu) ;
-- **heure volable** : montée d'au moins 0,5 m/s, plafond au-dessus du mini saisi, moins de 0,3 mm de pluie, vent de
+- **plafond** : 90 % de la base des cumulus si elle est sous le sommet de la couche limite, sinon 90 % de ce sommet
+  (thermique bleu) ;
+- **heure volable** : w* d'au moins 1,25 m/s, plafond au-dessus du mini saisi, moins de 0,3 mm de pluie, vent de
   30 km/h au plus au sol et de 40 km/h au plus en altitude ;
 - **avance** : vent moyen à 925 et 850 hPa, plus l'avance dans la masse d'air = 38 km/h / (1 + 1,17 / montée)
-  (transitions à finesse 9), multipliée par le rendement choisi (50 % par défaut) et réduite sous 1500 m de plafond.
+  (transitions à finesse 9), multipliée par le rendement choisi (60 % par défaut) et réduite sous 1500 m de plafond.
 
 La **distance** d'une maille est la somme des avances sur sa plus longue suite d'heures volables, avec le vent de la
 maille toute la journée (pas de suivi de trajectoire, contrairement à l'écran Enveloppe). La carte peut aussi
 afficher la montée maximale ou le plafond maximal. Un clic sur une maille donne le détail heure par heure.
+
+### Calage
+
+Les réglages viennent de la comparaison avec 180 vols de plaine de la saison 2025-2026 (meilleur vol de chaque jour et
+de chaque région dans la liste de la CFD, sol à 350 m au plus, vol en ligne droite), dont 18 avec leur trace, rejoués
+avec les prévisions GFS archivées par Open-Meteo :
+
+- montée : la montée moyenne mesurée dans les thermiques (114 heures de vol) varie peu avec w*, de 1,1 m/s pour
+  w* = 1,2 à 1,5 m/s pour w* = 3,3 ; l'écart médian au calcul passe de 0,43 à 0,15 m/s avec la droite retenue ;
+- seuil : 94 % des heures réellement volées ont un w* d'au moins 1,25 m/s ;
+- plafond : l'altitude maximale des vols vaut 88 % du plafond calculé sans correction, d'où le facteur 90 % ;
+- rendement : l'avance réelle dans la masse d'air vaut 50 % de l'avance théorique pour l'ensemble des meilleurs vols
+  du jour, 58 % pour les vols de 150 km et plus.
+
+La carte reste un potentiel : elle compte toutes les heures volables, alors que les meilleurs pilotes décollent en
+médiane 1 h 30 après la première. Pour les vols de 150 km et plus, elle donne en médiane 1,3 fois la distance volée ;
+pour l'ensemble des meilleurs vols du jour, 2 fois. Avec un plafond mini de 800 m au lieu de 600 m, le début du créneau
+calculé se rapproche des décollages réels (écart médian de 0 h 40 pour les grands vols).
 
 Estimation non calée sur des vols réels : elle sert à comparer des régions et des journées, pas à prédire un
 kilométrage.

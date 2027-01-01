@@ -202,19 +202,19 @@ td i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:
         <label class="f">Afficher
           <select id="pMes"><option value="km" selected>distance (km)</option><option value="w">montée maxi (m/s)</option><option value="p">plafond maxi (m sol)</option></select></label>
         <label class="f">Rendement en vol
-          <select id="pRend"><option value="0.4">40 %</option><option value="0.5" selected>50 %</option><option value="0.6">60 %</option><option value="0.7">70 %</option></select></label>
+          <select id="pRend"><option value="0.4">40 %</option><option value="0.5">50 %</option><option value="0.6" selected>60 %</option><option value="0.7">70 %</option></select></label>
       </div>
       <button type="button" class="btn primary" id="pGo">Calculer le potentiel</button>
       <div id="pStatus" role="status" class="hint">Carte du jour choisi, calculée avec le modèle GFS.</div>
       <div id="pLeg" class="pleg"></div>
       <div id="pDetail"></div>
       <div class="hint">Par maille d'environ 45 km et par heure (modèle GFS) : <b>montée</b> = vitesse convective w* (hauteur de couche
-        limite et flux de chaleur du sol) moins 1,1 m/s de chute en spirale ; <b>base des cumulus</b> = 125 m par degré d'écart entre
-        température et point de rosée ; <b>plafond</b> = base des cumulus, ou sommet de la couche limite en thermique bleu.
-        Heure volable : montée d'au moins 0,5 m/s, plafond au-dessus du mini, moins de 0,3 mm de pluie, vent de 30 km/h au plus au sol et de 40 km/h au plus en altitude.
+        limite et flux de chaleur du sol) ramenée aux montées mesurées en vol : 0,86 + 0,17 × w* ; <b>base des cumulus</b> = 125 m par degré d'écart entre
+        température et point de rosée ; <b>plafond</b> = 90 % de la base des cumulus, ou du sommet de la couche limite en thermique bleu.
+        Heure volable : w* d'au moins 1,25 m/s, plafond au-dessus du mini, moins de 0,3 mm de pluie, vent de 30 km/h au plus au sol et de 40 km/h au plus en altitude.
         <b>Distance</b> = sur la plus longue suite d'heures volables, vent moyen (925 et 850 hPa) plus avance dans la masse d'air
         (finesse 9 à 38 km/h entre deux thermiques, multipliée par le rendement, réduite sous 1500 m de plafond).
-        Estimation non calée sur des vols réels. Cliquer une maille pour le détail heure par heure ; zoomer pour lire les chiffres.</div>
+        Réglages calés sur 180 vols de plaine de la saison 2025-2026 ; la carte donne un potentiel, que les meilleurs vols atteignent à 80 % environ. Cliquer une maille pour le détail heure par heure ; zoomer pour lire les chiffres.</div>
     </fieldset>
 
     <fieldset data-pour="zone" hidden>
@@ -951,16 +951,17 @@ $("zTabMod").addEventListener("click",e=>{ const r=e.target.closest("[data-m]");
 
 /* ---------- Ecran Potentiel : carte de France du potentiel de vol ---------- */
 // Seul GFS prevoit a la fois la hauteur de couche limite et le flux de chaleur sensible (positif vers le haut).
-// Montee = w* - chute en spirale, avec w* = (g/T x hauteur de couche limite x flux / (rho.cp))^(1/3) (Deardorff).
-// Base des cumulus = 125 m par degre d'ecart temperature - point de rosee a 2 m ; plafond = min(base, couche limite).
+// Montee = 0,86 + 0,17 x w* (droite ajustee sur les montees de 18 traces de plaine, 114 heures de vol), avec w* = (g/T x hauteur de couche limite x flux / (rho.cp))^(1/3) (Deardorff).
+// Base des cumulus = 125 m par degre d'ecart temperature - point de rosee a 2 m ; plafond = 90 % de min(base, couche limite) (altitude maxi des vols).
+// Heure volable si w* >= 1,25 m/s : 94 % des heures reellement volees le sont.
 const FR=[[-4.9,48.6],[-3.2,49.0],[-1.5,48.8],[-2.0,49.8],[0.0,49.8],[1.5,51.1],[2.7,51.2],[4.3,50.1],[5.9,49.6],[8.3,49.0],[7.7,47.5],[6.0,46.2],
   [7.1,45.8],[7.2,44.9],[7.8,43.7],[6.2,42.9],[4.5,43.2],[3.2,43.0],[3.3,42.3],[1.7,42.4],[-1.9,43.3],[-1.4,45.5],[-2.5,47.1],[-4.7,47.7]];   // contour grossier (lon, lat)
 const dansFR=(lo,la)=>{ let d=false; for(let a=0,b=FR.length-1;a<FR.length;b=a++){ const [x1,y1]=FR[a],[x2,y2]=FR[b];
   if((y1>la)!==(y2>la)&&lo<(x2-x1)*(la-y1)/(y2-y1)+x1) d=!d; } return d; };
 const P_VARS="boundary_layer_height,sensible_heat_flux,temperature_2m,dew_point_2m,precipitation,wind_speed_10m,wind_speed_925hPa,wind_direction_925hPa,wind_speed_850hPa,wind_direction_850hPa";
-const P_ECH={km:{s:[25,50,100,150,200,300],u:"km",d:0},w:{s:[.5,1,1.5,2,2.5,3],u:"m/s",d:1},p:{s:[600,900,1200,1500,2000,2500],u:"m",d:0}};
+const P_ECH={km:{s:[25,50,100,150,200,300],u:"km",d:0},w:{s:[1,1.1,1.2,1.3,1.4,1.5],u:"m/s",d:1},p:{s:[600,900,1200,1500,2000,2500],u:"m",d:0}};
 const P_COUL=["#d0d4d9","#9ecae1","#4f9bd3","#4db06a","#f2d43a","#f59331","#e0453c"];
-const CHUTE=1.1, V_TRANS=38, CHUTE_TRANS=1.17;            // m/s en spirale ; km/h et m/s en transition (finesse 9)
+const W_A=0.86, W_B=0.17, WS_MIN=1.25, K_PL=0.9, V_TRANS=38, CHUTE_TRANS=1.17;            // calage sur vols reels ; km/h et m/s en transition (finesse 9)
 const gPot=L.layerGroup(); let pot=null, potSel=null;
 const potDire=(t,err)=>{ $("pStatus").textContent=t; $("pStatus").style.color=err?"var(--warn)":""; };
 async function potLire(){
@@ -986,11 +987,11 @@ function potMaille(n,seuil,rend){
   for(let k=24;k<48;k++){
     const blh=H.boundary_layer_height[k], q=H.sensible_heat_flux[k], t=H.temperature_2m[k], td=H.dew_point_2m[k];
     if(blh==null||q==null||t==null||td==null){ hs.push(null); continue; }
-    const w=Math.max(0,(q>0&&blh>0?Math.cbrt(9.81/(t+273.15)*blh*q/1200):0)-CHUTE), base=Math.max(0,125*(t-td)), cum=base<blh, pl=Math.min(blh,base);
+    const ws=q>0&&blh>0?Math.cbrt(9.81/(t+273.15)*blh*q/1200):0, w=ws>0?W_A+W_B*ws:0, base=Math.max(0,125*(t-td)), cum=base<blh, pl=K_PL*Math.min(blh,base);
     let x=0,y=0,nb=0; for(const p of [925,850]){ const v=H[`wind_speed_${p}hPa`][k], d=H[`wind_direction_${p}hPa`][k];
       if(v!=null&&d!=null){ x+=v*Math.sin(d*D2R); y+=v*Math.cos(d*D2R); nb++; } }
     const vent=nb?Math.hypot(x,y)/nb:0, dir=nb?(Math.atan2(x,y)/D2R+360)%360:null, pluie=H.precipitation[k]||0, sol=H.wind_speed_10m[k]||0;
-    const non=pluie>=.3?"pluie":sol>30?"vent au sol":vent>40?"vent fort":w<.5?"montée faible":pl<seuil?"plafond bas":"";
+    const non=pluie>=.3?"pluie":sol>30?"vent au sol":vent>40?"vent fort":ws<WS_MIN?"montée faible":pl<seuil?"plafond bas":"";
     const air=non?0:rend*V_TRANS/(1+CHUTE_TRANS/w)*Math.min(1,Math.max(.5,pl/1500));
     hs.push({k:k-24,w,pl,cum,vent,dir,non,air,v:non?0:air+vent});
   }
