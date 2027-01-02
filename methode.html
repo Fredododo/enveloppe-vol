@@ -1,0 +1,328 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Enveloppe de vol - hypothèses et calculs</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans+Condensed:wght@400;500;600;700&display=swap">
+<style>
+:root{
+  --paper:#f4f5f2; --panel:#ffffff; --ink:#14233a; --muted:#5b6778; --line:#d9dde3; --navy:#0b4f8a; --magenta:#b0186a;
+  --f-ui:"IBM Plex Sans Condensed","Arial Narrow",Arial,sans-serif;
+  --f-data:"IBM Plex Mono",Consolas,"Courier New",monospace;
+  color-scheme:light;
+}
+@media (prefers-color-scheme:dark){:root{
+  --paper:#0f1520; --panel:#161e2b; --ink:#e3e8ef; --muted:#9aa6b6; --line:#2a3546; --navy:#6fb0ee; --magenta:#ee5aa8; color-scheme:dark}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.55 var(--f-ui)}
+main{max-width:860px;margin:0 auto;padding:24px 20px 64px;background:var(--panel);border-inline:1px solid var(--line);min-height:100vh}
+h1{font-size:28px;font-weight:700;margin:0 0 4px;text-wrap:balance}
+h1 small{display:block;font-size:12px;font-weight:500;color:var(--muted);letter-spacing:.06em;text-transform:uppercase}
+h2{font-size:21px;margin:40px 0 8px;padding-top:14px;border-top:1px solid var(--line)}
+h3{font-size:16px;margin:24px 0 6px;color:var(--navy)}
+p,ul,ol{margin:8px 0}
+li{margin:3px 0}
+a{color:var(--navy)}
+.retour{font-size:14px;font-weight:600;text-decoration:none}
+.retour:hover{text-decoration:underline}
+.note{border-left:3px solid var(--magenta);padding:6px 12px;margin:14px 0;background:var(--paper)}
+nav.som{font-size:14px;margin:16px 0;padding:10px 14px;background:var(--paper);border:1px solid var(--line);border-radius:4px}
+nav.som ul{margin:4px 0;padding-left:18px}
+.f{font-family:var(--f-data);font-size:14px;background:var(--paper);border:1px solid var(--line);border-radius:4px;padding:8px 12px;margin:8px 0;overflow-x:auto;white-space:pre-wrap}
+code{font-family:var(--f-data);font-size:.9em}
+.tab{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:14px;margin:8px 0}
+th,td{padding:5px 8px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+th{font-size:12px;letter-spacing:.05em;text-transform:uppercase;color:var(--muted);font-weight:600}
+td.n,th.n{text-align:right;font-family:var(--f-data);white-space:nowrap}
+small.src{color:var(--muted)}
+</style>
+</head>
+<body>
+<main>
+<a class="retour" href="./">← Retour à l'application</a>
+<h1><small>Parapente · distance en plaine</small>Hypothèses et calculs</h1>
+<p>Cette page décrit ce que calculent les trois écrans de l'application, avec quelles données, quelles formules et
+  quelles limites.</p>
+<p class="note">Outil d'aide à la préparation : il ne remplace ni le briefing météo ni le briefing aéronautique.
+  Le relief, les espaces aériens et les brises locales ne sont pas pris en compte.</p>
+
+<nav class="som" aria-label="Sommaire">
+  <b>Sommaire</b>
+  <ul>
+    <li><a href="#donnees">Données et sources</a></li>
+    <li><a href="#enveloppe">Écran « Enveloppe de vol »</a></li>
+    <li><a href="#zone">Écran « Zone d'attaque »</a></li>
+    <li><a href="#potentiel">Écran « Potentiel »</a>
+      <ul>
+        <li><a href="#pot-heure">Une heure en un lieu</a></li>
+        <li><a href="#pot-vol">Le vol suivi et la distance</a></li>
+        <li><a href="#pot-rend">Rendement et vitesse air</a></li>
+        <li><a href="#pot-sites">Sites orientés au vent</a></li>
+        <li><a href="#pot-calage">Calage sur des vols réels</a></li>
+        <li><a href="#pot-limites">Ce que la carte ne dit pas</a></li>
+      </ul></li>
+  </ul>
+</nav>
+
+<h2 id="donnees">Données et sources</h2>
+<p>Toutes les prévisions viennent d'<a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a>
+  (CC BY 4.0), lues directement par le navigateur, sans serveur ni clé d'accès. Modèles : Météo-France AROME/ARPEGE,
+  DWD ICON, NOAA GFS, ECMWF IFS.</p>
+<p>Les 1434 sites de décollage et de treuil sont ceux de la FFVL (« Terrains de pratique de la FFVL », data.gouv.fr,
+  Licence Ouverte v2), dans un fichier figé.</p>
+<ul>
+  <li><b>Grille de lecture</b> : points fixes tous les 0,4° de latitude et 0,6° de longitude, soit environ 45 km.
+    Entre ces points, les valeurs sont interpolées (bilinéaire, vent en composantes).</li>
+  <li><b>Niveaux de pression</b> : un niveau absent d'un modèle est interpolé entre ses voisins.</li>
+  <li><b>Couche limite</b> : hauteur au-dessus du sol prévue par GFS et par ECMWF seulement. Chacun prend la sienne ;
+    Météo-France et ICON prennent la moyenne des deux. C'est la couche limite des modèles : elle approche le sommet
+    des thermiques sans être le plafond utilisable.</li>
+  <li><b>Jours passés</b> : au-delà de 60 jours, les prévisions sont lues dans l'archive d'Open-Meteo, jusqu'au
+    15 septembre 2024 (avant, l'archive GFS n'a pas la hauteur de couche limite).</li>
+  <li><b>Cache</b> : les réponses sont gardées 3 heures sur l'appareil, 30 jours pour l'archive.</li>
+</ul>
+
+<h2 id="enveloppe">Écran « Enveloppe de vol »</h2>
+<p>Pour un site de décollage et un jour, l'écran trace le contour de toutes les trajectoires possibles d'un vol de
+  distance en dérive.</p>
+<h3>Hypothèse de base</h3>
+<p>Le parapente dérive toute la journée dans le sens du vent :</p>
+<div class="f">vitesse sol = vent à la hauteur de vol + vitesse de vol dans le sens du vent</div>
+<p>Le calcul avance par pas de 5 minutes. Le vent est interpolé dans l'espace et dans le temps le long de la
+  trajectoire : il suit donc l'évolution horaire de la prévision à l'endroit où se trouve le pilote.</p>
+<h3 id="env-scenarios">Les scénarios</h3>
+<p>Une trajectoire est calculée pour chaque combinaison de :</p>
+<div class="tab"><table>
+  <tr><th>Paramètre</th><th>Valeurs</th></tr>
+  <tr><td>Modèle de prévision</td><td>Météo-France, ICON, GFS, ECMWF</td></tr>
+  <tr><td>Hauteur de vol</td><td>Liée au plafond, ou niveau de pression fixe (voir
+    <a href="#env-hauteur">Hauteur de vol</a>)</td></tr>
+  <tr><td>Vitesse de vol ajoutée au vent</td><td>0 à 20 km/h : avance moyenne dans la masse d'air, dans le sens du vent.
+    C'est ce qui reste des transitions une fois compté le temps passé à monter en thermique, où l'on n'avance pas.
+    Repères mesurés sur des vols de plaine : 4 à 9 km/h pour un vol typique, 10 à 15 km/h pour les plus rapides
+    du jour (voir <a href="#pot-rend">Rendement et vitesse air</a>)</td></tr>
+  <tr><td>Heure de décollage</td><td>Lever du soleil + 2 h à + 7 h</td></tr>
+</table></div>
+<ul>
+  <li><b>Décollage retardé</b> : l'heure est repoussée tant que le plafond au-dessus du décollage n'atteint pas
+    le plafond mini saisi dans la case « Plafond mini au déco AGL », en mètres au-dessus du sol (600 m par défaut,
+    0 pour l'ignorer). Le plafond est pris à 80 % de la hauteur de
+    couche limite, comme dans l'écran Potentiel : 600 m de plafond correspondent à 750 m de couche limite.
+    Un décollage dont le plafond mini n'est jamais atteint est écarté.</li>
+  <li><b>Fin du vol</b> : au coucher du soleil par défaut, ou 1 à 4 h avant.</li>
+</ul>
+<h3 id="env-soleil">Lever, coucher et fin de vol</h3>
+<p>Les heures de décollage et de fin de vol sont comptées à partir du soleil, calculé pour le décollage et le jour
+  choisis. Elles sont affichées à l'horloge de l'appareil.</p>
+<div class="tab"><table>
+  <tr><th>Repère</th><th>Ce que c'est</th><th>À quoi il sert</th></tr>
+  <tr><td>Lever</td><td>Lever du soleil au décollage</td><td>Les heures de décollage proposées sont le lever + 2 h à + 7 h</td></tr>
+  <tr><td>Plafond ≥ mini</td><td>Heure où le plafond (80 % de la couche limite) dépasse le plafond mini saisi
+    (600 m par défaut) au-dessus du décollage. Lue dès que le décollage, le jour ou le plafond mini changent ; si les modèles cochés diffèrent, de la plus tôt à la plus tardive.
+    S'il est déjà au-dessus avant le lever du soleil, c'est le lever qui est donné ; « jamais » si
+    il n'atteint pas le mini avant la fin de vol</td><td>Un décollage prévu plus tôt est repoussé à cette heure</td></tr>
+  <tr><td>Fin de vol</td><td>Coucher, ou 1 à 4 h avant selon le réglage « Fin de vol »</td><td>Toutes les trajectoires s'arrêtent à cette heure</td></tr>
+  <tr><td>Coucher</td><td>Coucher du soleil au décollage</td><td>Fin de vol par défaut</td></tr>
+</table></div>
+
+<h3 id="env-hauteur">Hauteur de vol</h3>
+<p>Le vent qui fait dériver le pilote est pris à la hauteur de vol choisie. Deux familles de hauteurs sont proposées.</p>
+<p><b>Hauteurs liées au plafond.</b> Le plafond est pris à 80 % de la hauteur de couche limite, comme pour le plafond
+  mini et dans l'écran Potentiel. La couche limite est prévue heure par heure le long du trajet, comptée depuis le
+  sol, par GFS et par ECMWF ; Météo-France et ICON prennent la moyenne des deux.</p>
+<div class="tab"><table>
+  <tr><th>Choix</th><th>Vent utilisé</th></tr>
+  <tr><td>½ plafond</td><td>Vent à la moitié du plafond : dérive basse (vol souvent bas, fin de journée)</td></tr>
+  <tr><td>⅔ plafond</td><td>Vent aux deux tiers du plafond : dérive centrale, comme dans l'écran Potentiel</td></tr>
+  <tr><td>Plafond</td><td>Vent au plafond : dérive haute. Le pilote n'y est qu'en haut des thermiques ; c'est la borne
+    haute de l'enveloppe</td></tr>
+  <tr><td>Vent moyen sol–plafond</td><td>Moyenne de cinq hauteurs réparties du sol au plafond. En pratique proche de
+    « ½ plafond » ; décoché par défaut</td></tr>
+</table></div>
+<p>L'altitude visée (relief du point de grille + fraction du plafond) est convertie en niveau de pression
+  par l'atmosphère standard, puis le vent est interpolé entre les deux niveaux qui l'encadrent.</p>
+<p><b>Niveaux fixes.</b> Le vent est pris à un niveau de pression, le même toute la journée. Les altitudes sont
+  approximatives (atmosphère standard), au-dessus de la mer et non du sol.</p>
+<div class="tab"><table>
+  <tr><th class="n">Niveau</th><th class="n">Altitude approximative</th></tr>
+  <tr><td class="n">950 hPa</td><td class="n">500 m</td></tr>
+  <tr><td class="n">925 hPa</td><td class="n">750 m</td></tr>
+  <tr><td class="n">900 hPa</td><td class="n">1000 m</td></tr>
+  <tr><td class="n">850 hPa</td><td class="n">1500 m</td></tr>
+  <tr><td class="n">800 hPa</td><td class="n">2000 m</td></tr>
+  <tr><td class="n">700 hPa</td><td class="n">3000 m</td></tr>
+</table></div>
+
+<h3>Ce qui est tracé</h3>
+<ul>
+  <li><b>Enveloppe</b> : contour de toutes les trajectoires, vu du décollage.</li>
+  <li><b>Zone centrale</b> : même contour pour la moitié des scénarios la plus proche de la médiane.</li>
+  <li><b>Trajectoire médiane</b> (pointillé) : position médiane des scénarios à la même fraction de leur vol.
+    Au-delà du posé médian, elle est prolongée par le cap médian des scénarios qui vont plus loin, tant qu'il en reste
+    au moins 10 %, puis tout droit dans la direction moyenne de la médiane jusqu'au bord de l'enveloppe. Le tracé
+    entier est lissé.</li>
+  <li><b>Points de posé et trajectoires</b>, colorés selon le modèle, la hauteur, la vitesse ou l'heure de décollage.</li>
+</ul>
+<h3>Limites</h3>
+<p>Ni relief, ni plafond, ni espaces aériens, ni arrêt des thermiques : l'enveloppe montre où le vent peut porter
+  un vol, pas si ce vol est faisable.</p>
+
+<h2 id="zone">Écran « Zone d'attaque »</h2>
+<p>Quel bord de l'ombre d'un nuage attaquer pour y chercher le thermique.</p>
+<div class="f">différence = vent au nuage − vent au sol   (en vecteurs)</div>
+<ul>
+  <li>Vue depuis l'air au sol, l'ombre avance dans la direction de cette différence : c'est le bord à attaquer
+    (secteur rouge). Le bord opposé est à éviter (secteur noir).</li>
+  <li>En dessous de 3 km/h de différence, aucun bord n'est privilégié.</li>
+  <li><b>Vent au nuage</b> : vent prévu au sommet de la couche limite. <b>Vent au sol</b> : vent prévu à 10 m.</li>
+  <li>Calcul au-dessus du décollage choisi, heure par heure du lever au coucher du soleil, pour chacun des quatre
+    modèles.</li>
+  <li>Le dessin est dans le repère du pilote, dos au vent du nuage (12 h = sens où va le nuage), avec le nord
+    indiqué. Le résultat est donné en heure d'horloge et en cap géographique.</li>
+</ul>
+
+<h2 id="potentiel">Écran « Potentiel »</h2>
+<p>Carte de France du potentiel de vol de distance pour le jour choisi : combien de kilomètres peut faire un vol
+  parti de chaque maille, en suivant le vent, tant que les thermiques le permettent.</p>
+<ul>
+  <li><b>Modèle</b> : GFS seul, parce qu'il fournit à la fois la hauteur de couche limite et le flux de chaleur du sol.</li>
+  <li><b>Points lus</b> : environ 330, tous les 45 km. La France, plus deux rangées au-delà des frontières belge,
+    luxembourgeoise et allemande, pour que les vols qui sortent par le nord-est gardent une météo locale. Rien côté
+    Suisse, Italie et Espagne.</li>
+  <li><b>Mailles de la carte</b> : environ 1 300 mailles de 22 km (0,2° × 0,3°), interpolées entre les points lus.
+    La carte est plus lisse, mais n'en sait pas davantage que les points lus.</li>
+</ul>
+
+<h3 id="pot-heure">Une heure en un lieu</h3>
+<p>Pour chaque heure et chaque position, la météo interpolée donne :</p>
+<div class="tab"><table>
+  <tr><th>Grandeur</th><th>Calcul</th></tr>
+  <tr><td>Vitesse convective w*</td><td><code>w* = (g / T × hauteur de couche limite × flux de chaleur sensible / 1200)^(1/3)</code>,
+    en m/s, avec T la température à 2 m en kelvins</td></tr>
+  <tr><td>Montée</td><td><code>0,86 + 0,17 × w*</code> en m/s : w* ramenée aux montées mesurées en vol</td></tr>
+  <tr><td>Plafond</td><td>80 % du sommet de la couche limite, en mètres au-dessus du sol</td></tr>
+  <tr><td>Base des cumulus</td><td>125 m par degré d'écart entre température et point de rosée à 2 m. Elle ne sert
+    qu'à indiquer « cu » (base sous le sommet de la couche limite) ou « bleu » dans le détail</td></tr>
+  <tr><td>Vent de dérive</td><td>Vent aux 2/3 du plafond, interpolé entre les niveaux de pression de 1000 à 700 hPa,
+    au-dessus de l'altitude du terrain</td></tr>
+  <tr><td>Vent au sol</td><td>Vent prévu à 10 m</td></tr>
+</table></div>
+<p>Ces grandeurs décident de ce qui est possible à cette heure :</p>
+<div class="tab"><table>
+  <tr><th>Situation</th><th>Conditions</th></tr>
+  <tr><td>Décoller</td><td>w* d'au moins 1,25 m/s, plafond au-dessus du mini saisi (600 m par défaut), moins de
+    0,3 mm de pluie dans l'heure, vent au sol de 30 km/h au plus</td></tr>
+  <tr><td>Continuer le vol</td><td>w* d'au moins 0,8 m/s et moins de 0,3 mm de pluie. Pas de condition de plafond :
+    une fois en l'air, il suffit de rester haut et de profiter de petites montées</td></tr>
+  <tr><td>Poser</td><td>Vent au sol de 40 km/h au plus. Le vol calculé s'arrête au dernier point où le posé est possible</td></tr>
+</table></div>
+<p>Le vent en altitude ne limite pas le vol : seuls le décollage et le posé dépendent du vent, au sol.</p>
+
+<h3 id="pot-vol">Le vol suivi et la distance</h3>
+<p>La distance d'une maille est celle d'un vol parti de cette maille et suivi le long de sa dérive.</p>
+<ol>
+  <li>Par pas d'une demi-heure, le pilote avance sous le vent de dérive, avec la météo interpolée à l'endroit où il se trouve.</li>
+  <li>Sa vitesse sol est la somme du vent de dérive et de sa vitesse air (voir plus bas).</li>
+  <li>Le vol s'arrête à la première heure où les conditions pour continuer ne sont plus réunies.</li>
+  <li>Il finit par une glissade vent dans le dos depuis les 2/3 du dernier plafond, à 38 km/h et 1,17 m/s de chute,
+    si le posé y est possible.</li>
+  <li>Toutes les heures où l'on peut décoller sont essayées ; la meilleure est gardée.</li>
+  <li>La distance est la ligne droite du départ au posé.</li>
+</ol>
+<ul>
+  <li><b>Littoral</b> : le vol s'arrête quand il part en mer (contour grossier, à une trentaine de kilomètres près).</li>
+  <li><b>Étranger</b> : au-delà des mailles lues, la dernière position connue continue de servir.</li>
+  <li><b>Durée</b> : le vol dure aussi longtemps que la journée le permet. C'est un potentiel, celui du meilleur d'un
+    groupe de pilotes partis du même site.</li>
+</ul>
+
+<h3 id="pot-rend">Rendement et vitesse air</h3>
+<p>La vitesse air est l'avance du pilote dans la masse d'air, en plus de la dérive. Un pilote parfait monterait
+  dans chaque thermique à la montée prévue, puis transiterait à 38 km/h et finesse 9 (1,17 m/s de chute) :</p>
+<div class="f">avance théorique = 38 km/h / (1 + 1,17 / montée)
+vitesse air = rendement × avance théorique × réduction de plafond
+réduction de plafond = plafond / 1500 m, bornée entre 0,5 et 1</div>
+<p>Le <b>rendement</b> est la part de l'avance théorique réellement obtenue : en vrai on cherche les thermiques, on
+  en rate, on monte dans des varios plus faibles que le meilleur. Il n'agit que sur la vitesse air, pas sur la
+  dérive : par vent fort, il change peu la distance.</p>
+<div class="tab"><table>
+  <tr><th class="n">Rendement</th><th>Profil</th><th class="n">Vitesse air pour 1,2 / 1,5 / 2 m/s de montée</th></tr>
+  <tr><td class="n">40 %</td><td>Vol typique en aile A, B, C</td><td class="n">8 / 9 / 10 km/h</td></tr>
+  <tr><td class="n">50 %</td><td>Vol typique en aile D, CCC</td><td class="n">10 / 11 / 12 km/h</td></tr>
+  <tr><td class="n">60 %</td><td>Meilleurs vols du jour (valeur par défaut)</td><td class="n">12 / 13 / 14 km/h</td></tr>
+  <tr><td class="n">70 %</td><td>Meilleurs vols en aile D, CCC</td><td class="n">13 / 15 / 17 km/h</td></tr>
+</table></div>
+<p>Ces vitesses valent pour un plafond de 1500 m ou plus. En dessous, elles sont réduites, parce qu'un plafond bas
+  oblige à reprendre plus souvent des thermiques :</p>
+<div class="tab"><table>
+  <tr><th class="n">Plafond</th><th class="n">Réduction</th><th class="n">Vitesse air à 60 % pour 1,2 / 1,5 / 2 m/s</th></tr>
+  <tr><td class="n">1500 m et plus</td><td class="n">× 1</td><td class="n">12 / 13 / 14 km/h</td></tr>
+  <tr><td class="n">1200 m</td><td class="n">× 0,8</td><td class="n">9 / 10 / 12 km/h</td></tr>
+  <tr><td class="n">1000 m</td><td class="n">× 0,67</td><td class="n">8 / 9 / 10 km/h</td></tr>
+  <tr><td class="n">750 m et moins</td><td class="n">× 0,5</td><td class="n">6 / 6 / 7 km/h</td></tr>
+</table></div>
+<p>Exemple : à 60 %, avec 1,2 m/s de montée et 1000 m de plafond, la vitesse air est de 8 km/h. Par 25 km/h de vent
+  de dérive, le pilote avance donc à 33 km/h sur le sol.</p>
+<p>L'application rappelle la vitesse air sous la case du rendement, dans la colonne « air » du détail d'une maille,
+  et peut l'afficher sur la carte (« vitesse air moyenne »).</p>
+
+<h3 id="pot-sites">Sites orientés au vent</h3>
+<p>La carte montre les sites de décollage de la FFVL dont l'orientation convient au vent prévu.</p>
+<ul>
+  <li><b>Règle</b> : une des orientations du site est à moins de 30° de la provenance du vent à 10 m, avec 30 km/h
+    au plus, pendant au moins un créneau d'une heure.</li>
+  <li><b>Fenêtre</b> : de 9 h à l'heure légale choisie au curseur (13 h par défaut, soit un dernier créneau de 12 h à 13 h).</li>
+  <li><b>Vent seul</b> : la montée, le plafond et la pluie n'entrent pas dans ce filtre.</li>
+  <li><b>Potentiel mini</b> : un second curseur ne garde que les sites dont la maille atteint la distance choisie
+    (100 km par défaut).</li>
+  <li><b>Sites montrés</b> : plaine et moyenne montagne par défaut (plaine, plaine du Sud-Ouest, Massif central,
+    Languedoc et Roussillon, Vosges, Jura), ou tous les sites. Ce classement par zone est maison, fait par
+    département, altitude et position : ce n'est pas une donnée de la FFVL. Les sites interdits ou sans orientation
+    connue ne sont pas montrés.</li>
+  <li><b>Limite</b> : le vent est celui de GFS interpolé à 22 km. Il ignore les brises et les effets de relief.</li>
+</ul>
+
+<h3 id="pot-calage">Calage sur des vols réels</h3>
+<p>Les réglages viennent de la comparaison avec des vols de plaine déclarés à la CFD, rejoués avec les prévisions
+  GFS archivées.</p>
+<div class="tab"><table>
+  <tr><th>Réglage</th><th>Valeur</th><th>D'où elle vient</th></tr>
+  <tr><td>Montée</td><td>0,86 + 0,17 × w*</td><td>18 traces, 114 heures de vol : la montée mesurée dans les
+    thermiques varie peu avec w*, de 1,1 m/s pour w* = 1,2 à 1,5 m/s pour w* = 3,3</td></tr>
+  <tr><td>Seuil de décollage</td><td>w* ≥ 1,25 m/s</td><td>94 % des heures réellement volées ont un w* au moins égal</td></tr>
+  <tr><td>Seuil de poursuite</td><td>w* ≥ 0,8 m/s</td><td>11 traces menées jusqu'à la fin des ascendances : les vols
+    se posent dans l'heure où w* tombe sous 0,8. L'heure de posé calculée est alors juste en moyenne, à 35 minutes près</td></tr>
+  <tr><td>Plafond</td><td>80 % de la couche limite</td><td>L'altitude maximale atteinte vaut 77 % de la couche limite
+    sur 115 heures de vol. La couche limite seule suit mieux les vols (corrélation 0,74) que la base des cumulus (0,65)</td></tr>
+  <tr><td>Rendement</td><td>40 à 70 %</td><td>1375 vols de plaine des saisons 2024-2025 et 2025-2026, tous niveaux :
+    0,40 pour un vol typique en aile A, B, C, 0,50 en aile D, CCC, 0,60 à 0,70 pour les plus rapides du jour</td></tr>
+  <tr><td>Vent au sol</td><td>30 km/h au décollage, 40 km/h au posé</td><td>Choix de pilote, non calé sur les vols</td></tr>
+</table></div>
+<p>Deux résultats de cette comparaison expliquent des choix du calcul :</p>
+<ul>
+  <li><b>Le rendement est un pourcentage fixe.</b> Entre pilotes d'un même jour et d'une même zone, l'écart de
+    vitesse air (3,5 km/h entre quartiles, 4,8 km/h entre le plus rapide et le vol médian) est le même que les
+    conditions soient faibles ou fortes.</li>
+  <li><b>La durée fait la différence.</b> Le quart de tête d'une journée vole 4 à 4,6 h, le vol médian 2,8 à 3,3 h.
+    La carte garde la durée maximale, puisqu'elle montre un potentiel.</li>
+</ul>
+
+<h3 id="pot-limites">Ce que la carte ne dit pas</h3>
+<ul>
+  <li>C'est un potentiel : les meilleurs vols réels en atteignent environ 80 %. Un vol typique fait nettement moins,
+    même au rendement correspondant, parce qu'il dure moins longtemps.</li>
+  <li>Elle compte toutes les heures volables, alors que les meilleurs pilotes décollent en médiane 1 h 30 après la
+    première. Un plafond mini de 800 m au lieu de 600 m rapproche le début du créneau des décollages réels. Le plafond mini est le même réglage pour les écrans Enveloppe et Potentiel.</li>
+  <li>Elle sert à comparer des régions et des journées, pas à prédire un kilométrage.</li>
+  <li>Le calage porte sur des vols de plaine : en relief, la couche limite, les brises et les confluences
+    sortent de ces hypothèses.</li>
+  <li>GFS à 45 km ne voit ni les fronts de brise, ni les étalements, ni les averses isolées.</li>
+</ul>
+
+<p style="margin-top:40px"><a class="retour" href="./">← Retour à l'application</a></p>
+</main>
+</body>
+</html>

@@ -11,13 +11,13 @@ Le parapente dérive toute la journée dans le sens du vent : vitesse sol = vent
 du vent. Une trajectoire est calculée par scénario, c'est-à-dire par combinaison de :
 
 - modèle de prévision : Météo-France (AROME/ARPEGE), ICON, GFS, ECMWF ;
-- hauteur de vol : liée à la couche limite prévue à l'endroit et à l'heure où se trouve le pilote (vent moyen du
-  sol au sommet, vent à la moitié ou aux deux tiers de sa hauteur), ou niveau de pression fixe (950 à 700 hPa,
+- hauteur de vol : liée au plafond (80 % de la couche limite) prévu à l'endroit et à l'heure où se trouve le pilote (vent à la
+  moitié du plafond, aux deux tiers ou au plafond, ou vent moyen du sol au plafond), ou niveau de pression fixe (950 à 700 hPa,
   environ 500 à 3000 m) ;
 - vitesse de vol ajoutée au vent : 0 à 20 km/h ;
-- heure de décollage : lever du soleil + 2 h à + 7 h, repoussée tant que la couche limite au-dessus du décollage
-  n'atteint pas un seuil (600 m sol par défaut, 0 pour l'ignorer). Un décollage dont le seuil n'est jamais atteint
-  est écarté.
+- heure de décollage : lever du soleil + 2 h à + 7 h, repoussée tant que le plafond au-dessus du décollage
+  (80 % de la couche limite, comme dans l'écran Potentiel) n'atteint pas le plafond mini saisi (600 m sol par défaut,
+  0 pour l'ignorer). Un décollage dont le plafond mini n'est jamais atteint est écarté.
 
 Le vol se termine au coucher du soleil par défaut, ou 1 à 4 h avant. Le calcul avance par pas de
 5 min ; le vent est interpolé dans l'espace et dans le temps le long de la trajectoire, donc il suit l'évolution
@@ -70,7 +70,9 @@ Heure par heure, sur la météo interpolée :
   dernier point où le posé est possible) ;
 - **avance** : vent aux 2/3 du plafond (interpolé entre les niveaux de pression de 1000 à 700 hPa, au-dessus de
   l'altitude du terrain), plus l'avance dans la masse d'air = 38 km/h / (1 + 1,17 / montée)
-  (transitions à finesse 9), multipliée par le rendement choisi (60 % par défaut) et réduite sous 1500 m de plafond.
+  (transitions à finesse 9), multipliée par le rendement choisi (60 % par défaut) et réduite sous 1500 m de plafond. Cette vitesse air est
+  rappelée sous la case du rendement (valeurs types, plage du jour, moyenne du vol de la maille choisie), dans la
+  colonne « air » du détail, et peut être affichée sur la carte (« vitesse air moyenne »).
 
 La **distance** d'une maille est celle d'un vol parti de cette maille et suivi le long de sa dérive : par pas d'une
 demi-heure, le pilote avance sous le vent (aux 2/3 du plafond) avec la météo interpolée à sa position, jusqu'à la
@@ -110,7 +112,11 @@ avec les prévisions GFS archivées par Open-Meteo :
   (corrélation 0,74) que la base des cumulus (0,65) ou que le plus bas des deux (0,70) : de mars à mai, les vols montent
   6 à 37 % au-dessus de la base calculée, qui n'est donc plus utilisée pour le plafond ;
 - rendement : l'avance réelle dans la masse d'air vaut 50 % de l'avance théorique pour l'ensemble des meilleurs vols
-  du jour, 58 % pour les vols de 150 km et plus.
+  du jour, 58 % pour les vols de 150 km et plus. Sur 1375 vols de plaine des saisons 2024-2025 et 2025-2026
+  (tous niveaux) : 0,40 pour un vol typique en aile A, B, C, 0,50 en aile D, CCC, 0,60 à 0,70 pour les plus rapides
+  du jour ; d'où les libellés de la case « Rendement en vol ». Entre pilotes d'un même jour et d'une même zone,
+  l'écart de vitesse air (3,5 km/h entre quartiles) ne dépend pas des conditions : le rendement reste donc un
+  pourcentage fixe. La distance suppose toujours la durée de vol maximale, celle du meilleur d'un groupe.
 
 La carte reste un potentiel : elle compte toutes les heures volables, alors que les meilleurs pilotes décollent en
 médiane 1 h 30 après la première. Pour les vols de 150 km et plus, elle donne en médiane 1,3 fois la distance volée ;
@@ -129,6 +135,7 @@ entre 0,8 et 0,85 donne le même résultat, GFS passant presque sans transition 
 ## Fichiers
 
 - `index.html` : toute l'application (HTML, CSS et JavaScript, carte Leaflet). Aucun serveur ni clé d'accès.
+- `methode.html` : page « Hypothèses et calculs », liée depuis l'application ; à tenir à jour avec les réglages.
 - `sites.json` : sites de décollage et de treuil de la FFVL (« Terrains de pratique de la FFVL », data.gouv.fr,
   Licence Ouverte v2). Fichier figé, à remplacer à la main quand la liste doit être rafraîchie. Champs : `n` nom,
   `v` commune, `cp`, `la`/`lo`, `z` altitude, `o` orientations, `t` (`T` = treuil seul), `s` statut (`A`
@@ -155,9 +162,8 @@ de sa limite par minute, la page attend 65 s et recommence (deux fois au plus).
 
 Variable `boundary_layer_height` d'Open-Meteo (hauteur au-dessus du sol), prévue seulement par GFS et par ECMWF IFS
 haute résolution. GFS et ECMWF prennent chacun la leur ; Météo-France et ICON prennent la moyenne des deux.
-L'altitude visée (relief du point de grille + fraction de la couche limite) est convertie en niveau de pression
-par l'atmosphère standard, puis le vent est interpolé entre les deux niveaux qui l'encadrent. Le « vent moyen »
-est la moyenne de cinq hauteurs réparties du sol au sommet.
+L'altitude visée (relief du point de grille + fraction du plafond, pris à 80 % de la couche limite) est convertie en niveau de pression
+par l'atmosphère standard, puis le vent est interpolé entre les deux niveaux qui l'encadrent.
 
 C'est la couche limite des modèles : elle approche le sommet des thermiques sans être le plafond utilisable.
 
